@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NppOmniMark Diagnostic Preview</title>
+    <style>
+        :root {
+            --bg-color: #1e1e1e;
+            --fg-color: #d4d4d4;
+            --panel-bg: #252526;
+            --border-color: #3c3c3c;
+            --accent-color: #007acc;
+            --muted-color: #858585;
+            --badge-bg: #2d2d2d;
+            --code-bg: #141414;
+            --font-mono: Consolas, "Cascadia Code", "Fira Code", monospace;
+            --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--fg-color);
+            font-family: var(--font-sans);
+            font-size: 14px;
+            line-height: 1.5;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+            user-select: text;
+        }
+
+        /* Diagnostic Header Bar */
+        #diagnostic-bar {
+            background-color: var(--panel-bg);
+            border-bottom: 1px solid var(--border-color);
+            padding: 6px 12px;
+            font-family: var(--font-mono);
+            font-size: 11px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            align-items: center;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+            z-index: 100;
+        }
+
+        .metric-badge {
+            display: inline-flex;
+            align-items: center;
+            background: var(--badge-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 3px;
+            padding: 2px 6px;
+            gap: 4px;
+        }
+
+        .metric-label {
+            color: var(--muted-color);
+            text-transform: uppercase;
+            font-size: 9px;
+            font-weight: bold;
+        }
+
+        .metric-val {
+            color: var(--fg-color);
+            font-weight: 600;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background-color: #e06c75;
+            display: inline-block;
+        }
+
+        .status-dot.connected {
+            background-color: #98c379;
+            box-shadow: 0 0 6px #98c379;
+        }
+
+        /* Content Preview Container */
+        #viewport-container {
+            flex: 1;
+            overflow-y: auto;
+            overflow-x: hidden;
+            padding: 20px 28px;
+            scroll-behavior: auto;
+        }
+
+        #meta-info {
+            background: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            border-left: 3px solid var(--accent-color);
+            padding: 10px 14px;
+            border-radius: 4px;
+            margin-bottom: 20px;
+            font-size: 12px;
+            font-family: var(--font-mono);
+            word-break: break-all;
+        }
+
+        #meta-info .path-line {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 4px;
+        }
+
+        #meta-info .path-title {
+            color: var(--muted-color);
+            min-width: 80px;
+        }
+
+        /* Markdown Live Body */
+        #render-target {
+            max-width: 900px;
+            margin: 0 auto;
+        }
+
+        .raw-preview {
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            font-family: var(--font-mono);
+            font-size: 13px;
+            background: var(--code-bg);
+            padding: 16px;
+            border-radius: 6px;
+            border: 1px solid var(--border-color);
+            line-height: 1.6;
+        }
+
+        .line-marker {
+            color: var(--muted-color);
+            user-select: none;
+            display: inline-block;
+            width: 40px;
+        }
+
+        /* Truncation Warning */
+        #truncation-alert {
+            display: none;
+            background: #d19a66;
+            color: #000;
+            padding: 8px 12px;
+            font-weight: bold;
+            font-size: 12px;
+            border-radius: 4px;
+            margin-bottom: 12px;
+        }
+
+        /* Custom Scrollbars */
+        ::-webkit-scrollbar {
+            width: 10px;
+            height: 10px;
+        }
+        ::-webkit-scrollbar-track {
+            background: var(--bg-color);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: var(--border-color);
+            border-radius: 5px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: var(--muted-color);
+        }
+    </style>
+</head>
+<body>
+    <!-- Diagnostic Top Header -->
+    <div id="diagnostic-bar">
+        <div class="metric-badge">
+            <span id="ipc-dot" class="status-dot"></span>
+            <span id="ipc-status" class="metric-val">Connecting...</span>
+        </div>
+
+        <div class="metric-badge">
+            <span class="metric-label">IPC Latency</span>
+            <span id="metric-latency" class="metric-val">0 ms</span>
+        </div>
+
+        <div class="metric-badge">
+            <span class="metric-label">Total Lines</span>
+            <span id="metric-lines" class="metric-val">0</span>
+        </div>
+
+        <div class="metric-badge">
+            <span class="metric-label">Caret</span>
+            <span id="metric-caret" class="metric-val">L: 0</span>
+        </div>
+
+        <div class="metric-badge">
+            <span class="metric-label">Visible</span>
+            <span id="metric-visible" class="metric-val">L: 0</span>
+        </div>
+
+        <div class="metric-badge">
+            <span class="metric-label">Reason</span>
+            <span id="metric-reason" class="metric-val">-</span>
+        </div>
+    </div>
+
+    <!-- Scroll Viewport -->
+    <div id="viewport-container">
+        <div id="truncation-alert">
+            ⚠️ Document truncated: size exceeds maximum memory preview boundary.
+        </div>
+
+        <div id="meta-info">
+            <div class="path-line">
+                <span class="path-title">Document:</span>
+                <span id="doc-path" style="color: var(--accent-color); font-weight: bold;">[No active file]</span>
+            </div>
+            <div class="path-line">
+                <span class="path-title">Workspace:</span>
+                <span id="doc-workspace">[None]</span>
+            </div>
+        </div>
+
+        <!-- Diagnostic Document Viewer -->
+        <main id="render-target">
+            <pre id="raw-content" class="raw-preview"><span style="color: var(--muted-color);">Waiting for Scintilla buffer transmission...</span></pre>
+        </main>
+    </div>
+
+    <script>
+        (function () {
+            'use strict';
+
+            const ipcDot = document.getElementById('ipc-dot');
+            const ipcStatus = document.getElementById('ipc-status');
+            const metricLatency = document.getElementById('metric-latency');
+            const metricLines = document.getElementById('metric-lines');
+            const metricCaret = document.getElementById('metric-caret');
+            const metricVisible = document.getElementById('metric-visible');
+            const metricReason = document.getElementById('metric-reason');
+            const docPath = document.getElementById('doc-path');
+            const docWorkspace = document.getElementById('doc-workspace');
+            const rawContent = document.getElementById('raw-content');
+            const truncationAlert = document.getElementById('truncation-alert');
+            const container = document.getElementById('viewport-container');
+
+            let totalDocLines = 1;
+            let isSyncingFromHost = false;
+            let previewScrollDebounceTimer = null;
+
+            // 1. Send initial handshake when WebView2 IPC is ready
+            function notifyReady() {
+                if (window.chrome && window.chrome.webview) {
+                    ipcDot.classList.add('connected');
+                    ipcStatus.textContent = 'READY';
+                    window.chrome.webview.postMessage({ type: 'WEBVIEW_READY' });
+                } else {
+                    ipcStatus.textContent = 'NO_WEBVIEW';
+                }
+            }
+
+            // 2. Listen to incoming IPC envelopes from C# host
+            if (window.chrome && window.chrome.webview) {
+                window.chrome.webview.addEventListener('message', function (event) {
+                    const envelope = event.data;
+                    if (!envelope || !envelope.type) return;
+
+                    // Calculate IPC latency
+                    if (envelope.sentAt) {
+                        const now = Date.now();
+                        const latency = Math.max(0, Math.round(now - envelope.sentAt));
+                        metricLatency.textContent = latency + ' ms';
+                    }
+
+                    switch (envelope.type) {
+                        case 'RENDER_MD':
+                            handleRenderMarkdown(envelope.payload);
+                            break;
+
+                        case 'SYNC_SCROLL':
+                            handleSyncScroll(envelope.payload);
+                            break;
+
+                        case 'APPLY_THEME':
+                            handleApplyTheme(envelope.payload);
+                            break;
+                    }
+                });
+            }
+
+            function handleRenderMarkdown(payload) {
+                if (!payload) return;
+
+                totalDocLines = Math.max(1, payload.totalLines || 1);
+                metricLines.textContent = payload.totalLines || 0;
+                metricCaret.textContent = 'L: ' + ((payload.caretLine || 0) + 1);
+                metricVisible.textContent = 'L: ' + ((payload.firstVisibleLine || 0) + 1);
+                metricReason.textContent = payload.reason || 'render';
+
+                docPath.textContent = payload.filePath || '[Untitled]';
+                docWorkspace.textContent = payload.baseDirectory || '[No directory]';
+
+                truncationAlert.style.display = payload.isTruncated ? 'block' : 'none';
+
+                // Render diagnostic content with simulated line numbers
+                const text = payload.markdown || '';
+                rawContent.textContent = text;
+            }
+
+            function handleSyncScroll(payload) {
+                if (!payload) return;
+
+                metricCaret.textContent = 'L: ' + ((payload.caretLine || 0) + 1);
+                metricVisible.textContent = 'L: ' + ((payload.firstVisibleLine || 0) + 1);
+                if (payload.totalLines) {
+                    totalDocLines = Math.max(1, payload.totalLines);
+                    metricLines.textContent = payload.totalLines;
+                }
+
+                // Synchronize vertical scroll without triggering rebound
+                const maxScroll = container.scrollHeight - container.clientHeight;
+                if (maxScroll > 0 && totalDocLines > 1) {
+                    const ratio = Math.min(1.0, Math.max(0.0, payload.firstVisibleLine / totalDocLines));
+                    isSyncingFromHost = true;
+                    container.scrollTop = ratio * maxScroll;
+
+                    // Release guard after scrolling event completes
+                    setTimeout(function () {
+                        isSyncingFromHost = false;
+                    }, 50);
+                }
+            }
+
+            function handleApplyTheme(payload) {
+                if (!payload) return;
+                const root = document.documentElement;
+
+                if (payload.background) root.style.setProperty('--bg-color', payload.background);
+                if (payload.foreground) root.style.setProperty('--fg-color', payload.foreground);
+                if (payload.panelBackground) root.style.setProperty('--panel-bg', payload.panelBackground);
+                if (payload.border) root.style.setProperty('--border-color', payload.border);
+                if (payload.accent) root.style.setProperty('--accent-color', payload.accent);
+                if (payload.mutedText) root.style.setProperty('--muted-color', payload.mutedText);
+            }
+
+            // 3. Bidirectional Scroll Sync: Preview -> Editor
+            container.addEventListener('scroll', function () {
+                if (isSyncingFromHost) return;
+
+                if (previewScrollDebounceTimer) {
+                    clearTimeout(previewScrollDebounceTimer);
+                }
+
+                previewScrollDebounceTimer = setTimeout(function () {
+                    const maxScroll = container.scrollHeight - container.clientHeight;
+                    if (maxScroll <= 0 || totalDocLines <= 1) return;
+
+                    const ratio = container.scrollTop / maxScroll;
+                    const targetLine = Math.round(ratio * (totalDocLines - 1));
+
+                    if (window.chrome && window.chrome.webview) {
+                        window.chrome.webview.postMessage({
+                            type: 'PREVIEW_SCROLLED',
+                            line: targetLine
+                        });
+                    }
+                }, 40);
+            }, { passive: true });
+
+            // Initialize handshake on page load
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', notifyReady);
+            } else {
+                notifyReady();
+            }
+        })();
+    </script>
+</body>
+</html>
