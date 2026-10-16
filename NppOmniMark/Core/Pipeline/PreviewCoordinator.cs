@@ -39,6 +39,10 @@ namespace NppOmniMark.Core.Pipeline
             _previewRenderer = previewRenderer ?? throw new ArgumentNullException(nameof(previewRenderer));
             _debouncer = debouncer ?? new AdaptiveDebouncer();
 
+            int initialTick = unchecked(Environment.TickCount - (ScrollExclusionWindowMs * 10));
+            _lastPreviewScrollTick = initialTick;
+            _lastEditorScrollTick = initialTick;
+
             // Wire up incoming messages from preview
             _previewRenderer.OnPreviewScrolled += HandlePreviewScrolled;
             _previewRenderer.OnWebViewReady += HandleWebViewReady;

@@ -58,6 +58,11 @@ namespace NppOmniMark.Core.Abstractions
         event EventHandler<string> OnExternalLinkRequested;
 
         /// <summary>
+        /// Occurs when the user toggles the diagnostic HUD bar visibility inside the preview panel.
+        /// </summary>
+        event EventHandler<bool> OnHudVisibilityChanged;
+
+        /// <summary>
         /// Initializes the underlying WebView2 environment and CoreWebView2 control asynchronously.
         /// Configures runtime loader search paths, user data folders, and virtual host mappings.
         /// </summary>
@@ -82,11 +87,32 @@ namespace NppOmniMark.Core.Abstractions
         void SendThemeUpdate(EditorTheme theme);
 
         /// <summary>
+        /// Dispatches a serialized <c>SET_HUD_VISIBLE</c> envelope to WebView2 to restore the persisted HUD state.
+        /// </summary>
+        /// <param name="visible"><c>true</c> if the HUD metrics bar should be expanded; <c>false</c> if collapsed.</param>
+        void SendHudVisibility(bool visible);
+
+        /// <summary>
         /// Dynamically registers or updates the virtual host folder mapping for <c>https://npp-workspace.local</c>
         /// pointing to the active document's containing folder.
         /// </summary>
         /// <param name="directoryPath">Absolute folder path on the local filesystem.</param>
         void UpdateWorkspaceMapping(string directoryPath);
+
+        /// <summary>
+        /// Prompts the user with a <c>SaveFileDialog</c> and exports the rendered preview to a PDF document
+        /// using <c>CoreWebView2.PrintToPdfAsync</c>.
+        /// </summary>
+        /// <param name="suggestedSourcePath">Full path of the active Markdown buffer used to suggest the default filename.</param>
+        /// <returns><c>true</c> if the PDF was exported successfully; otherwise <c>false</c>.</returns>
+        Task<bool> ExportToPdfInteractiveAsync(string suggestedSourcePath);
+
+        /// <summary>
+        /// Requests a self-contained HTML snapshot (including rendered KaTeX, inline Mermaid SVGs, and embedded CSS)
+        /// from the WebView2 frontend and prompts the user with a <c>SaveFileDialog</c> to save it to disk.
+        /// </summary>
+        /// <param name="suggestedSourcePath">Full path of the active Markdown buffer used to suggest the default filename.</param>
+        void RequestHtmlExport(string suggestedSourcePath);
 
         /// <summary>
         /// Opens the WebView2 Chromium Developer Tools window (available in Debug or via command).

@@ -41,6 +41,12 @@ namespace NppOmniMark.Core.Models
         /// <summary>Host → preview: editor theme changed.</summary>
         public const string ApplyTheme = "APPLY_THEME";
 
+        /// <summary>Host → preview: request a self-contained HTML snapshot for export.</summary>
+        public const string RequestHtmlExport = "REQUEST_HTML_EXPORT";
+
+        /// <summary>Host → preview: set the diagnostic HUD bar expanded/collapsed state.</summary>
+        public const string SetHudVisible = "SET_HUD_VISIBLE";
+
         /// <summary>Preview → host: user scrolled the preview; editor should follow.</summary>
         public const string PreviewScrolled = "PREVIEW_SCROLLED";
 
@@ -49,6 +55,18 @@ namespace NppOmniMark.Core.Models
 
         /// <summary>Preview → host: page finished bootstrapping and is ready to receive messages.</summary>
         public const string WebViewReady = "WEBVIEW_READY";
+
+        /// <summary>Preview → host: standalone HTML snapshot assembled and ready to be saved to disk.</summary>
+        public const string HtmlExportReady = "HTML_EXPORT_READY";
+
+        /// <summary>Preview → host: user clicked the Export to PDF button in the HUD bar.</summary>
+        public const string ExportPdfRequested = "EXPORT_PDF_REQUESTED";
+
+        /// <summary>Preview → host: user clicked the Export to HTML button in the HUD bar.</summary>
+        public const string ExportHtmlRequested = "EXPORT_HTML_REQUESTED";
+
+        /// <summary>Preview → host: user toggled the diagnostic HUD visibility state.</summary>
+        public const string HudVisibilityChanged = "HUD_VISIBILITY_CHANGED";
     }
 
     /// <summary>Kinds of messages the host understands when they arrive from the preview.</summary>
@@ -64,7 +82,19 @@ namespace NppOmniMark.Core.Models
         PreviewScrolled = 2,
 
         /// <summary><see cref="IpcMessageTypes.OpenExternalLink"/>.</summary>
-        OpenExternalLink = 3
+        OpenExternalLink = 3,
+
+        /// <summary><see cref="IpcMessageTypes.HtmlExportReady"/>.</summary>
+        HtmlExportReady = 4,
+
+        /// <summary><see cref="IpcMessageTypes.ExportPdfRequested"/>.</summary>
+        ExportPdfRequested = 5,
+
+        /// <summary><see cref="IpcMessageTypes.ExportHtmlRequested"/>.</summary>
+        ExportHtmlRequested = 6,
+
+        /// <summary><see cref="IpcMessageTypes.HudVisibilityChanged"/>.</summary>
+        HudVisibilityChanged = 7
     }
 
     /// <summary>Payload of the <see cref="IpcMessageTypes.RenderMarkdown"/> message.</summary>
@@ -160,16 +190,22 @@ namespace NppOmniMark.Core.Models
     }
 
     /// <summary>
-    /// Strongly typed view of a message received from the preview. Only the fields relevant to the
-    /// message <see cref="Kind"/> are populated.
+    /// Strongly typed view of a message received from the preview (or round-tripped envelope).
+    /// Only the fields relevant to the message <see cref="Kind"/> or <see cref="RawType"/> are populated.
     /// </summary>
     public struct IncomingMessage
     {
         /// <summary>Recognized message kind.</summary>
         public IncomingMessageKind Kind;
 
-        /// <summary>Raw <c>type</c> discriminator as sent by the page.</summary>
+        /// <summary>Raw <c>type</c> discriminator as sent by the page or host.</summary>
         public string RawType;
+
+        /// <summary>Envelope sequence number when present.</summary>
+        public long Sequence;
+
+        /// <summary>Envelope timestamp in Unix milliseconds when present.</summary>
+        public double SentAt;
 
         /// <summary>Target logical line (<see cref="IncomingMessageKind.PreviewScrolled"/>).</summary>
         public long Line;
@@ -179,6 +215,66 @@ namespace NppOmniMark.Core.Models
 
         /// <summary>Requested URL (<see cref="IncomingMessageKind.OpenExternalLink"/>).</summary>
         public string Url;
+
+        /// <summary>Self-contained HTML payload (<see cref="IncomingMessageKind.HtmlExportReady"/>).</summary>
+        public string Html;
+
+        /// <summary>HUD visibility state (<see cref="IncomingMessageKind.HudVisibilityChanged"/> or <see cref="IpcMessageTypes.SetHudVisible"/>).</summary>
+        public bool Visible;
+
+        /// <summary>True when <see cref="Visible"/> was present in the message.</summary>
+        public bool HasVisible;
+
+        /// <summary>Markdown text captured when deserializing a <see cref="IpcMessageTypes.RenderMarkdown"/> envelope.</summary>
+        public string Markdown;
+
+        /// <summary>Truncation flag captured when deserializing a <see cref="IpcMessageTypes.RenderMarkdown"/> envelope.</summary>
+        public bool IsTruncated;
+
+        /// <summary>File path captured when deserializing a <see cref="IpcMessageTypes.RenderMarkdown"/> envelope.</summary>
+        public string FilePath;
+
+        /// <summary>Base directory captured when deserializing a <see cref="IpcMessageTypes.RenderMarkdown"/> envelope.</summary>
+        public string BaseDirectory;
+
+        /// <summary>Workspace base URL captured when deserializing a <see cref="IpcMessageTypes.RenderMarkdown"/> envelope.</summary>
+        public string WorkspaceBaseUrl;
+
+        /// <summary>Reason string captured when deserializing a <see cref="IpcMessageTypes.RenderMarkdown"/> envelope.</summary>
+        public string Reason;
+
+        /// <summary>Total lines captured when deserializing <c>RENDER_MD</c> or <c>SYNC_SCROLL</c>.</summary>
+        public long TotalLines;
+
+        /// <summary>Caret line captured when deserializing <c>RENDER_MD</c> or <c>SYNC_SCROLL</c>.</summary>
+        public long CaretLine;
+
+        /// <summary>First visible line captured when deserializing <c>RENDER_MD</c> or <c>SYNC_SCROLL</c>.</summary>
+        public long FirstVisibleLine;
+
+        /// <summary>Lines on screen captured when deserializing <c>SYNC_SCROLL</c>.</summary>
+        public long LinesOnScreen;
+
+        /// <summary>Dark mode flag captured when deserializing <c>APPLY_THEME</c>.</summary>
+        public bool IsDark;
+
+        /// <summary>Background hex color captured when deserializing <c>APPLY_THEME</c>.</summary>
+        public string Background;
+
+        /// <summary>Foreground hex color captured when deserializing <c>APPLY_THEME</c>.</summary>
+        public string Foreground;
+
+        /// <summary>Panel background hex color captured when deserializing <c>APPLY_THEME</c>.</summary>
+        public string PanelBackground;
+
+        /// <summary>Accent hex color captured when deserializing <c>APPLY_THEME</c>.</summary>
+        public string Accent;
+
+        /// <summary>Border hex color captured when deserializing <c>APPLY_THEME</c>.</summary>
+        public string Border;
+
+        /// <summary>Muted text hex color captured when deserializing <c>APPLY_THEME</c>.</summary>
+        public string MutedText;
     }
 
     /// <summary>
@@ -190,14 +286,14 @@ namespace NppOmniMark.Core.Models
     /// </para>
     /// <para>
     /// Incoming messages are parsed by a tiny recursive-descent scanner that only materializes the
-    /// fields the host cares about (<c>type</c>, <c>line</c>, <c>url</c>), accepting them either at the
+    /// fields the host cares about (<c>type</c>, <c>line</c>, <c>url</c>, <c>html</c>, <c>visible</c>), accepting them either at the
     /// top level or inside a <c>payload</c> object, and safely skipping everything else.
     /// </para>
     /// </summary>
     public static class FastJsonSerializer
     {
-        /// <summary>Upper bound for messages coming from the page; anything larger is rejected.</summary>
-        public const int MaxIncomingMessageLength = 64 * 1024;
+        /// <summary>Upper bound for messages coming from the page (16 MB to accommodate standalone HTML exports).</summary>
+        public const int MaxIncomingMessageLength = 16 * 1024 * 1024;
 
         private const int MaxNestingDepth = 32;
         private const int MaxCachedBuilderCapacity = 1 << 20; // 1M chars (~2 MB) retained at most.
@@ -285,6 +381,25 @@ namespace NppOmniMark.Core.Models
             AppendColorProperty(sb, "accent", theme.Accent);
             AppendColorProperty(sb, "border", theme.Border);
             AppendColorProperty(sb, "mutedText", theme.MutedText);
+            sb.Append("}}");
+            return ToStringAndRelease(sb);
+        }
+
+        /// <summary>Serializes a <see cref="IpcMessageTypes.RequestHtmlExport"/> envelope.</summary>
+        public static string SerializeRequestHtmlExport(long sequence, double sentAtUnixMs)
+        {
+            StringBuilder sb = AcquireBuilder(128);
+            WriteEnvelopeStart(sb, IpcMessageTypes.RequestHtmlExport, sequence, sentAtUnixMs);
+            sb.Append("}}");
+            return ToStringAndRelease(sb);
+        }
+
+        /// <summary>Serializes a <see cref="IpcMessageTypes.SetHudVisible"/> envelope.</summary>
+        public static string SerializeSetHudVisible(bool visible, long sequence, double sentAtUnixMs)
+        {
+            StringBuilder sb = AcquireBuilder(160);
+            WriteEnvelopeStart(sb, IpcMessageTypes.SetHudVisible, sequence, sentAtUnixMs);
+            sb.Append("\"visible\":").Append(visible ? "true" : "false");
             sb.Append("}}");
             return ToStringAndRelease(sb);
         }
@@ -478,6 +593,14 @@ namespace NppOmniMark.Core.Models
                 return IncomingMessageKind.WebViewReady;
             if (string.Equals(type, IpcMessageTypes.OpenExternalLink, StringComparison.Ordinal))
                 return IncomingMessageKind.OpenExternalLink;
+            if (string.Equals(type, IpcMessageTypes.HtmlExportReady, StringComparison.Ordinal))
+                return IncomingMessageKind.HtmlExportReady;
+            if (string.Equals(type, IpcMessageTypes.ExportPdfRequested, StringComparison.Ordinal))
+                return IncomingMessageKind.ExportPdfRequested;
+            if (string.Equals(type, IpcMessageTypes.ExportHtmlRequested, StringComparison.Ordinal))
+                return IncomingMessageKind.ExportHtmlRequested;
+            if (string.Equals(type, IpcMessageTypes.HudVisibilityChanged, StringComparison.Ordinal))
+                return IncomingMessageKind.HudVisibilityChanged;
             return IncomingMessageKind.Unknown;
         }
 
@@ -510,8 +633,7 @@ namespace NppOmniMark.Core.Models
             }
 
             /// <summary>
-            /// Parses an object, capturing <c>type</c> (top level only), <c>line</c> and <c>url</c>
-            /// (top level or inside <c>payload</c>), and skipping any other member.
+            /// Parses an object, capturing top-level and <c>payload</c> properties, and skipping any unknown member.
             /// </summary>
             public bool TryParseMessageObject(int depth, ref IncomingMessage message)
             {
@@ -539,7 +661,15 @@ namespace NppOmniMark.Core.Models
                     {
                         message.RawType = ReadString();
                     }
-                    else if (key == "line" && (next == '-' || (next >= '0' && next <= '9')))
+                    else if (depth == 0 && key == "seq" && IsNumberStart(next))
+                    {
+                        message.Sequence = (long)ReadNumber();
+                    }
+                    else if (depth == 0 && key == "sentAt" && IsNumberStart(next))
+                    {
+                        message.SentAt = ReadNumber();
+                    }
+                    else if (key == "line" && IsNumberStart(next))
                     {
                         double value = ReadNumber();
                         if (!double.IsNaN(value) && !double.IsInfinity(value))
@@ -553,6 +683,83 @@ namespace NppOmniMark.Core.Models
                     else if (key == "url" && next == '"')
                     {
                         message.Url = ReadString();
+                    }
+                    else if (key == "html" && next == '"')
+                    {
+                        message.Html = ReadString();
+                    }
+                    else if (key == "visible" && (next == 't' || next == 'f'))
+                    {
+                        message.Visible = ReadBoolean();
+                        message.HasVisible = true;
+                    }
+                    else if (key == "markdown" && next == '"')
+                    {
+                        message.Markdown = ReadString();
+                    }
+                    else if (key == "isTruncated" && (next == 't' || next == 'f'))
+                    {
+                        message.IsTruncated = ReadBoolean();
+                    }
+                    else if (key == "filePath" && next == '"')
+                    {
+                        message.FilePath = ReadString();
+                    }
+                    else if (key == "baseDirectory" && next == '"')
+                    {
+                        message.BaseDirectory = ReadString();
+                    }
+                    else if (key == "workspaceBaseUrl" && next == '"')
+                    {
+                        message.WorkspaceBaseUrl = ReadString();
+                    }
+                    else if (key == "reason" && next == '"')
+                    {
+                        message.Reason = ReadString();
+                    }
+                    else if (key == "totalLines" && IsNumberStart(next))
+                    {
+                        message.TotalLines = (long)ReadNumber();
+                    }
+                    else if (key == "caretLine" && IsNumberStart(next))
+                    {
+                        message.CaretLine = (long)ReadNumber();
+                    }
+                    else if (key == "firstVisibleLine" && IsNumberStart(next))
+                    {
+                        message.FirstVisibleLine = (long)ReadNumber();
+                    }
+                    else if (key == "linesOnScreen" && IsNumberStart(next))
+                    {
+                        message.LinesOnScreen = (long)ReadNumber();
+                    }
+                    else if (key == "isDark" && (next == 't' || next == 'f'))
+                    {
+                        message.IsDark = ReadBoolean();
+                    }
+                    else if (key == "background" && next == '"')
+                    {
+                        message.Background = ReadString();
+                    }
+                    else if (key == "foreground" && next == '"')
+                    {
+                        message.Foreground = ReadString();
+                    }
+                    else if (key == "panelBackground" && next == '"')
+                    {
+                        message.PanelBackground = ReadString();
+                    }
+                    else if (key == "accent" && next == '"')
+                    {
+                        message.Accent = ReadString();
+                    }
+                    else if (key == "border" && next == '"')
+                    {
+                        message.Border = ReadString();
+                    }
+                    else if (key == "mutedText" && next == '"')
+                    {
+                        message.MutedText = ReadString();
                     }
                     else if (depth == 0 && key == "payload" && next == '{')
                     {
@@ -570,6 +777,23 @@ namespace NppOmniMark.Core.Models
                     Expect('}');
                     return true;
                 }
+            }
+
+            private static bool IsNumberStart(char c)
+            {
+                return c == '-' || (c >= '0' && c <= '9');
+            }
+
+            private bool ReadBoolean()
+            {
+                char c = Peek();
+                if (c == 't')
+                {
+                    ExpectLiteral("true");
+                    return true;
+                }
+                ExpectLiteral("false");
+                return false;
             }
 
             private void SkipValue(int depth)

@@ -97,6 +97,7 @@
     <ItemGroup>
         <Compile Include="Core\Abstractions\IEditorGateway.cs"/>
         <Compile Include="Core\Abstractions\IPreviewRenderer.cs"/>
+        <Compile Include="Core\Configuration\PluginSettings.cs"/>
         <Compile Include="Core\Diagnostics\PluginLog.cs"/>
         <Compile Include="Core\Models\DocumentMetadata.cs"/>
         <Compile Include="Core\Models\EditorTheme.cs"/>

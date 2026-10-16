@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using Kbg.NppPluginNET.PluginInfrastructure;
+using NppOmniMark.Core.Configuration;
 using NppOmniMark.Core.Diagnostics;
 using NppOmniMark.Core.Pipeline;
 using NppOmniMark.Infrastructure;
@@ -14,7 +15,7 @@ namespace NppOmniMark
 {
     /// <summary>
     /// Composition root and native entry point orchestrating plugin commands, docking window registration,
-    /// and surgical Scintilla/Notepad++ notification filtering.
+    /// persistent user settings, PDF/HTML exports, and surgical Scintilla/Notepad++ notification filtering.
     /// </summary>
     public static class Main
     {
@@ -22,21 +23,29 @@ namespace NppOmniMark
 
         private const int CmdTogglePreview = 0;
         private const int CmdSyncScroll = 1;
-        private const int CmdOpenDevTools = 2;
+        private const int CmdAutoOpenMarkdown = 2;
+        private const int CmdExportPdf = 3;
+        private const int CmdExportHtml = 4;
+        private const int CmdOpenDevTools = 5;
 
         private static ScintillaGateway _editorGateway;
         private static PreviewDockingForm _dockingForm;
         private static PreviewCoordinator _coordinator;
+        private static PluginSettings _settings;
         private static Icon _tabIcon;
         private static bool _scrollSyncEnabled = true;
 
         /// <summary>
-        /// Initializes the plugin command menu and assembly dependency resolution.
+        /// Initializes the plugin command menu, loads persistent settings, and sets up assembly dependency resolution.
         /// Called by unmanaged export <c>setInfo</c> during Notepad++ startup.
         /// </summary>
         public static void CommandMenuInit()
         {
             AppDomain.CurrentDomain.AssemblyResolve += ResolvePluginDependencies;
+
+            _editorGateway = new ScintillaGateway();
+            _settings = PluginSettings.Load(_editorGateway.GetPluginsConfigDirectory());
+            _scrollSyncEnabled = _settings.SyncScrollEnabled;
 
             // Command 0: Toggle Markdown Live Preview
             PluginBase.SetCommand(
@@ -54,7 +63,31 @@ namespace NppOmniMark
                 new ShortcutKey(false, false, false, Keys.None),
                 _scrollSyncEnabled);
 
-            // Command 2: Open Chromium DevTools (Debug)
+            // Command 2: Auto-Open on Markdown Files
+            PluginBase.SetCommand(
+                CmdAutoOpenMarkdown,
+                "Auto-Open on Markdown Files",
+                ToggleAutoOpenMarkdown,
+                new ShortcutKey(false, false, false, Keys.None),
+                _settings.AutoOpenOnMarkdownFiles);
+
+            // Command 3: Export to PDF...
+            PluginBase.SetCommand(
+                CmdExportPdf,
+                "Export to PDF...",
+                ExportToPdf,
+                new ShortcutKey(false, false, false, Keys.None),
+                false);
+
+            // Command 4: Export to HTML...
+            PluginBase.SetCommand(
+                CmdExportHtml,
+                "Export to HTML...",
+                ExportToHtml,
+                new ShortcutKey(false, false, false, Keys.None),
+                false);
+
+            // Command 5: Open Chromium DevTools (Debug)
             PluginBase.SetCommand(
                 CmdOpenDevTools,
                 "Open DevTools (Debug)",
@@ -111,6 +144,25 @@ namespace NppOmniMark
 
                 // 3. Tab switching and buffer lifecycle events
                 case (uint)NppMsg.NPPN_BUFFERACTIVATED:
+                {
+                    if (_settings != null && _settings.AutoOpenOnMarkdownFiles)
+                    {
+                        bool isPanelVisible = _dockingForm != null && !_dockingForm.IsDisposed && _dockingForm.Visible;
+                        if (!isPanelVisible && _editorGateway != null)
+                        {
+                            string activePath = _editorGateway.GetCurrentDocumentMetadata().FilePath;
+                            if (PluginSettings.IsMarkdownFilePath(activePath))
+                            {
+                                ShowPreviewPanel();
+                                break;
+                            }
+                        }
+                    }
+
+                    _coordinator?.HandleBufferActivated();
+                    break;
+                }
+
                 case (uint)NppMsg.NPPN_FILESAVED:
                 {
                     _coordinator?.HandleBufferActivated();
@@ -144,23 +196,14 @@ namespace NppOmniMark
             {
                 EnsureInitialized();
 
-                bool isCurrentlyVisible = _dockingForm.Visible;
-                if (isCurrentlyVisible)
+                if (_dockingForm.Visible)
                 {
                     Win32.SendMessage(PluginBase.nppData._nppHandle, (uint)NppMsg.NPPM_DMMHIDE, 0, _dockingForm.Handle);
                     Win32.SendMessage(PluginBase.nppData._nppHandle, (uint)NppMsg.NPPM_SETMENUITEMCHECK, PluginBase._funcItems.Items[CmdTogglePreview]._cmdID, 0);
                 }
                 else
                 {
-                    Win32.SendMessage(PluginBase.nppData._nppHandle, (uint)NppMsg.NPPM_DMMSHOW, 0, _dockingForm.Handle);
-                    Win32.SendMessage(PluginBase.nppData._nppHandle, (uint)NppMsg.NPPM_SETMENUITEMCHECK, PluginBase._funcItems.Items[CmdTogglePreview]._cmdID, 1);
-
-                    // If form became visible, trigger refresh
-                    _coordinator.PerformFullRender(reason: "show_preview");
-                    if (_scrollSyncEnabled)
-                    {
-                        _coordinator.HandleViewportUpdated();
-                    }
+                    ShowPreviewPanel();
                 }
             }
             catch (Exception ex)
@@ -169,8 +212,21 @@ namespace NppOmniMark
             }
         }
 
+        private static void ShowPreviewPanel()
+        {
+            EnsureInitialized();
+            Win32.SendMessage(PluginBase.nppData._nppHandle, (uint)NppMsg.NPPM_DMMSHOW, 0, _dockingForm.Handle);
+            Win32.SendMessage(PluginBase.nppData._nppHandle, (uint)NppMsg.NPPM_SETMENUITEMCHECK, PluginBase._funcItems.Items[CmdTogglePreview]._cmdID, 1);
+
+            _coordinator.PerformFullRender(reason: "show_preview");
+            if (_scrollSyncEnabled)
+            {
+                _coordinator.HandleViewportUpdated();
+            }
+        }
+
         /// <summary>
-        /// Toggles synchronized bidirectional scrolling between Scintilla and WebView2.
+        /// Toggles synchronized bidirectional scrolling between Scintilla and WebView2 and persists the setting.
         /// </summary>
         public static void ToggleScrollSync()
         {
@@ -181,9 +237,81 @@ namespace NppOmniMark
                 PluginBase._funcItems.Items[CmdSyncScroll]._cmdID,
                 _scrollSyncEnabled ? 1 : 0);
 
+            if (_settings != null)
+            {
+                _settings.SyncScrollEnabled = _scrollSyncEnabled;
+                _settings.Save();
+            }
+
             if (_scrollSyncEnabled && _coordinator != null)
             {
                 _coordinator.HandleViewportUpdated();
+            }
+        }
+
+        /// <summary>
+        /// Toggles automatic opening of the preview panel when switching to a Markdown buffer and persists the setting.
+        /// </summary>
+        public static void ToggleAutoOpenMarkdown()
+        {
+            if (_settings == null)
+                return;
+
+            _settings.AutoOpenOnMarkdownFiles = !_settings.AutoOpenOnMarkdownFiles;
+            Win32.SendMessage(
+                PluginBase.nppData._nppHandle,
+                (uint)NppMsg.NPPM_SETMENUITEMCHECK,
+                PluginBase._funcItems.Items[CmdAutoOpenMarkdown]._cmdID,
+                _settings.AutoOpenOnMarkdownFiles ? 1 : 0);
+
+            _settings.Save();
+        }
+
+        /// <summary>
+        /// Exports the active Markdown preview to a PDF document via <c>CoreWebView2.PrintToPdfAsync</c>.
+        /// </summary>
+        public static void ExportToPdf()
+        {
+            try
+            {
+                if (_dockingForm == null || _dockingForm.IsDisposed || !_dockingForm.Visible)
+                {
+                    ShowPreviewPanel();
+                }
+
+                if (_dockingForm != null && _dockingForm.IsReady)
+                {
+                    string filePath = _editorGateway?.GetCurrentDocumentMetadata().FilePath ?? string.Empty;
+                    _ = _dockingForm.ExportToPdfInteractiveAsync(filePath);
+                }
+            }
+            catch (Exception ex)
+            {
+                PluginLog.Error("Main.ExportToPdf", ex);
+            }
+        }
+
+        /// <summary>
+        /// Exports the active Markdown preview to a self-contained standalone HTML file.
+        /// </summary>
+        public static void ExportToHtml()
+        {
+            try
+            {
+                if (_dockingForm == null || _dockingForm.IsDisposed || !_dockingForm.Visible)
+                {
+                    ShowPreviewPanel();
+                }
+
+                if (_dockingForm != null && _dockingForm.IsReady)
+                {
+                    string filePath = _editorGateway?.GetCurrentDocumentMetadata().FilePath ?? string.Empty;
+                    _dockingForm.RequestHtmlExport(filePath);
+                }
+            }
+            catch (Exception ex)
+            {
+                PluginLog.Error("Main.ExportToHtml", ex);
             }
         }
 
@@ -202,6 +330,7 @@ namespace NppOmniMark
         {
             try
             {
+                _settings?.Save();
                 _coordinator?.Dispose();
                 _coordinator = null;
 
@@ -231,9 +360,45 @@ namespace NppOmniMark
             if (_dockingForm != null && !_dockingForm.IsDisposed)
                 return;
 
-            _editorGateway = new ScintillaGateway();
+            if (_editorGateway == null)
+            {
+                _editorGateway = new ScintillaGateway();
+            }
+
+            if (_settings == null)
+            {
+                _settings = PluginSettings.Load(_editorGateway.GetPluginsConfigDirectory());
+            }
+
             _dockingForm = new PreviewDockingForm(_editorGateway);
             _coordinator = new PreviewCoordinator(_editorGateway, _dockingForm);
+
+            _dockingForm.OnWebViewReady += (_, __) =>
+            {
+                if (_settings != null)
+                {
+                    _dockingForm.SetZoomFactor(_settings.ZoomFactor);
+                    _dockingForm.SendHudVisibility(_settings.HudVisible);
+                }
+            };
+
+            _dockingForm.OnHudVisibilityChanged += (_, isVisible) =>
+            {
+                if (_settings != null && _settings.HudVisible != isVisible)
+                {
+                    _settings.HudVisible = isVisible;
+                    _settings.Save();
+                }
+            };
+
+            _dockingForm.OnZoomFactorChanged += (_, zoom) =>
+            {
+                if (_settings != null && Math.Abs(_settings.ZoomFactor - zoom) > 0.005)
+                {
+                    _settings.ZoomFactor = zoom;
+                    _settings.Save();
+                }
+            };
 
             // Register with Notepad++ Docking Manager
             RegisterDockingWindow(_dockingForm);

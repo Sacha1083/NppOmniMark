@@ -3,8 +3,21 @@
  * All line numbers exchanged over IPC are 0-based logical document lines matching Scintilla.
  */
 
-export type OutgoingFromHostType = 'RENDER_MD' | 'SYNC_SCROLL' | 'APPLY_THEME';
-export type IncomingToHostType = 'WEBVIEW_READY' | 'PREVIEW_SCROLLED' | 'OPEN_EXTERNAL_LINK';
+export type OutgoingFromHostType =
+  | 'RENDER_MD'
+  | 'SYNC_SCROLL'
+  | 'APPLY_THEME'
+  | 'REQUEST_HTML_EXPORT'
+  | 'SET_HUD_VISIBLE';
+
+export type IncomingToHostType =
+  | 'WEBVIEW_READY'
+  | 'PREVIEW_SCROLLED'
+  | 'OPEN_EXTERNAL_LINK'
+  | 'HTML_EXPORT_READY'
+  | 'EXPORT_PDF_REQUESTED'
+  | 'EXPORT_HTML_REQUESTED'
+  | 'HUD_VISIBILITY_CHANGED';
 
 /**
  * Standard envelope emitted by FastJsonSerializer on the C# host.
@@ -55,12 +68,21 @@ export interface ApplyThemePayload {
 }
 
 /**
+ * Payload of SET_HUD_VISIBLE messages.
+ */
+export interface SetHudVisiblePayload {
+  visible: boolean;
+}
+
+/**
  * Discriminated union of all messages sent from C# host to WebView2.
  */
 export type HostToWebViewMessage =
-  | HostIpcEnvelope<RenderMarkdownPayload> & { type: 'RENDER_MD' }
-  | HostIpcEnvelope<SyncScrollPayload> & { type: 'SYNC_SCROLL' }
-  | HostIpcEnvelope<ApplyThemePayload> & { type: 'APPLY_THEME' };
+  | (HostIpcEnvelope<RenderMarkdownPayload> & { type: 'RENDER_MD' })
+  | (HostIpcEnvelope<SyncScrollPayload> & { type: 'SYNC_SCROLL' })
+  | (HostIpcEnvelope<ApplyThemePayload> & { type: 'APPLY_THEME' })
+  | (HostIpcEnvelope<Record<string, never>> & { type: 'REQUEST_HTML_EXPORT' })
+  | (HostIpcEnvelope<SetHudVisiblePayload> & { type: 'SET_HUD_VISIBLE' });
 
 /**
  * Messages sent from WebView2 back to the C# host (parsed by FastJsonSerializer.TryDeserialize).
@@ -68,7 +90,11 @@ export type HostToWebViewMessage =
 export type WebViewToHostMessage =
   | { type: 'WEBVIEW_READY' }
   | { type: 'PREVIEW_SCROLLED'; line: number }
-  | { type: 'OPEN_EXTERNAL_LINK'; url: string };
+  | { type: 'OPEN_EXTERNAL_LINK'; url: string }
+  | { type: 'HTML_EXPORT_READY'; html: string }
+  | { type: 'EXPORT_PDF_REQUESTED' }
+  | { type: 'EXPORT_HTML_REQUESTED' }
+  | { type: 'HUD_VISIBILITY_CHANGED'; visible: boolean };
 
 /**
  * Microsoft Edge WebView2 injected window bridge typing.

@@ -1,0 +1,108 @@
+name: Release & Plugins Admin Packaging
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: write
+
+jobs:
+  package-release:
+    name: Build, Verify & Package Release
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies & run Vitest suite
+        working-directory: frontend
+        run: |
+          npm ci
+          npm test
+
+      - name: Build production offline frontend bundle
+        working-directory: frontend
+        run: npm run build
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Setup NuGet
+        uses: NuGet/setup-nuget@v2
+
+      - name: Restore NuGet packages
+        run: nuget restore NppOmniMark.sln
+
+      - name: Build & Test Release x64
+        run: |
+          msbuild NppOmniMark.sln /t:Rebuild /p:Configuration=Release /p:Platform=x64 /v:minimal
+          .\NppOmniMark.Tests\bin\Release-x64\NppOmniMark.Tests.exe
+
+      - name: Build & Test Release x86
+        run: |
+          msbuild NppOmniMark.sln /t:Rebuild /p:Configuration=Release /p:Platform=x86 /v:minimal
+          .\NppOmniMark.Tests\bin\Release-x86\NppOmniMark.Tests.exe
+
+      - name: Assemble Notepad++ Plugins Admin ZIP packages & SHA-256 Checksums
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tag = $env:GITHUB_REF_NAME
+          $distDir = Join-Path $env:GITHUB_WORKSPACE "dist"
+          New-Item -ItemType Directory -Force -Path $distDir | Out-Null
+
+          foreach ($arch in @("x64", "x86")) {
+              $binDir = Join-Path $env:GITHUB_WORKSPACE "NppOmniMark\bin\Release-$arch"
+              $stageDir = Join-Path $distDir "stage-$arch"
+              New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
+
+              # Copy managed plugin and WebView2 assemblies required at root of <NPP>\plugins\NppOmniMark\
+              Copy-Item (Join-Path $binDir "NppOmniMark.dll") -Destination $stageDir
+              Copy-Item (Join-Path $binDir "Microsoft.Web.WebView2.Core.dll") -Destination $stageDir
+              Copy-Item (Join-Path $binDir "Microsoft.Web.WebView2.WinForms.dll") -Destination $stageDir
+
+              # Copy architecture-specific native WebView2Loader.dll both to plugin root and runtimes subfolder
+              $nativeLoader = Join-Path $binDir "runtimes\win-$arch\native\WebView2Loader.dll"
+              Copy-Item $nativeLoader -Destination (Join-Path $stageDir "WebView2Loader.dll")
+              $stageNativeDir = Join-Path $stageDir "runtimes\win-$arch\native"
+              New-Item -ItemType Directory -Force -Path $stageNativeDir | Out-Null
+              Copy-Item $nativeLoader -Destination $stageNativeDir
+
+              # Copy offline-first frontend assets (HTML, JS/CSS bundles, and KaTeX .woff2 fonts)
+              Copy-Item (Join-Path $binDir "assets") -Destination (Join-Path $stageDir "assets") -Recurse
+
+              $zipName = "NppOmniMark-$tag-$arch.zip"
+              $zipPath = Join-Path $distDir $zipName
+              Compress-Archive -Path (Join-Path $stageDir "*") -DestinationPath $zipPath -CompressionLevel Optimal
+          }
+
+          $checksumFile = Join-Path $distDir "checksums.sha256"
+          $lines = @()
+          foreach ($zip in Get-ChildItem -Path $distDir -Filter "*.zip" | Sort-Object Name) {
+              $hash = (Get-FileHash -Path $zip.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+              $line = "$hash  $($zip.Name)"
+              $lines += $line
+              Set-Content -Path "$($zip.FullName).sha256" -Value $line -Encoding UTF8
+          }
+          Set-Content -Path $checksumFile -Value ($lines -join "`n") -Encoding UTF8
+
+          Write-Host "Generated Notepad++ Plugins Admin packages and SHA-256 hashes:"
+          Get-Content $checksumFile
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/*.zip
+            dist/*.sha256

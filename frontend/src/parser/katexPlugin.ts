@@ -19,10 +19,10 @@ export function getKatexCacheStats(): CacheStats {
 }
 
 /**
- * Clears the KaTeX HTML cache.
+ * Clears the KaTeX HTML cache and resets hit/miss counters.
  */
 export function clearKatexCache(): void {
-  katexHtmlCache.clear();
+  katexHtmlCache.clear(true);
 }
 
 /**
@@ -43,11 +43,21 @@ export function renderKatexExpression(
   let innerHtml = katexHtmlCache.get(hash);
   if (innerHtml === undefined) {
     try {
+      if (typeof document !== 'undefined' && document.compatMode !== 'CSS1Compat') {
+        try {
+          Object.defineProperty(document, 'compatMode', {
+            value: 'CSS1Compat',
+            configurable: true
+          });
+        } catch {
+          // Ignore if read-only in browser environment
+        }
+      }
       innerHtml = katex.renderToString(normalizedTex, {
         displayMode,
         throwOnError: false,
         strict: 'ignore',
-        output: 'html',
+        output: 'htmlAndMathml',
         trust: false
       });
     } catch (err) {
@@ -61,10 +71,10 @@ export function renderKatexExpression(
     const lineAttrs = lineMap
       ? ` data-line-start="${lineMap[0]}" data-line-end="${Math.max(lineMap[0] + 1, lineMap[1])}"`
       : '';
-    return `<div class="math-block" data-render-hash="${hash}"${lineAttrs}>${innerHtml}</div>`;
+    return `<div class="math-block katex-block-container" data-render-hash="${hash}"${lineAttrs}>${innerHtml}</div>`;
   }
 
-  return `<span class="math-inline" data-render-hash="${hash}">${innerHtml}</span>`;
+  return `<span class="math-inline katex-inline" data-render-hash="${hash}">${innerHtml}</span>`;
 }
 
 function escapeHtml(str: string): string {

@@ -37,14 +37,51 @@ function syncLineMapAttributes(fromEl: HTMLElement, toEl: HTMLElement): void {
  * @param container The live `#preview-content` DOM element.
  * @param nextHtml Complete HTML string produced by `MarkdownEngine.render()`.
  */
+/**
+ * Assigns occurrence-disambiguated morphdom keys (`data-morph-key`) to elements carrying
+ * `data-render-hash` so that inserting or deleting lines/paragraphs above a memoized block
+ * preserves the exact DOM element instance instead of recreating it.
+ */
+function assignRenderHashKeys(root: HTMLElement): void {
+  const counts = new Map<string, number>();
+  const hashedNodes = root.querySelectorAll<HTMLElement>('[data-render-hash]');
+
+  for (let i = 0; i < hashedNodes.length; i++) {
+    const el = hashedNodes[i];
+    const hash = el.getAttribute('data-render-hash');
+    if (!hash) {
+      continue;
+    }
+    const idx = counts.get(hash) ?? 0;
+    counts.set(hash, idx + 1);
+    el.setAttribute('data-morph-key', `${el.tagName}:${hash}:${idx}`);
+  }
+}
+
 export function reconcilePreviewDom(container: HTMLElement, nextHtml: string): void {
   const templateWrapper = document.createElement('div');
   templateWrapper.id = container.id;
   templateWrapper.className = container.className;
   templateWrapper.innerHTML = nextHtml;
 
+  assignRenderHashKeys(container);
+  assignRenderHashKeys(templateWrapper);
+
   morphdom(container, templateWrapper, {
     childrenOnly: true,
+    getNodeKey(node: Node): string | undefined {
+      if (node.nodeType === 1) {
+        const el = node as HTMLElement;
+        const morphKey = el.getAttribute('data-morph-key');
+        if (morphKey) {
+          return morphKey;
+        }
+        if (el.id) {
+          return el.id;
+        }
+      }
+      return undefined;
+    },
     onBeforeElUpdated(fromEl: HTMLElement, toEl: HTMLElement): boolean {
       // 1. Fast O(1) hash check for memoized blocks (KaTeX, Mermaid, Highlight.js code blocks)
       const fromHash = fromEl.getAttribute('data-render-hash');

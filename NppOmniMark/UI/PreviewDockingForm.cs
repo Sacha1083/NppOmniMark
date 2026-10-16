@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
+using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
@@ -25,6 +26,7 @@ namespace NppOmniMark.UI
         private long _messageSequence;
         private bool _isInitializing;
         private bool _isDisposed;
+        private string _pendingHtmlExportSourcePath = string.Empty;
 
         /// <inheritdoc />
         public bool IsReady => _isReady && !_isDisposed && _webView?.CoreWebView2 != null;
@@ -40,6 +42,14 @@ namespace NppOmniMark.UI
 
         /// <inheritdoc />
         public event EventHandler<string> OnExternalLinkRequested;
+
+        /// <inheritdoc />
+        public event EventHandler<bool> OnHudVisibilityChanged;
+
+        /// <summary>
+        /// Occurs when the user changes the WebView2 zoom level (e.g., via Ctrl + Mouse Wheel).
+        /// </summary>
+        public event EventHandler<double> OnZoomFactorChanged;
 
         /// <summary>
         /// Initializes a new instance of <see cref="PreviewDockingForm"/>.
@@ -100,6 +110,7 @@ namespace NppOmniMark.UI
                 _webView.CoreWebView2.WebMessageReceived += HandleWebMessageReceived;
                 _webView.CoreWebView2.NavigationStarting += HandleNavigationStarting;
                 _webView.CoreWebView2.NewWindowRequested += HandleNewWindowRequested;
+                _webView.ZoomFactorChanged += HandleZoomFactorChanged;
 
                 // 8. Navigate to the local diagnostic/rendering index page
                 _webView.CoreWebView2.Navigate(PreviewHosts.EntryPageUrl);
@@ -112,6 +123,28 @@ namespace NppOmniMark.UI
             finally
             {
                 _isInitializing = false;
+            }
+        }
+
+        /// <summary>
+        /// Applies a saved zoom factor to the WebView2 control.
+        /// </summary>
+        /// <param name="zoomFactor">Zoom factor between 0.25 and 4.0.</param>
+        public void SetZoomFactor(double zoomFactor)
+        {
+            if (_isDisposed || _webView == null)
+                return;
+
+            try
+            {
+                if (zoomFactor >= 0.25 && zoomFactor <= 4.0 && Math.Abs(_webView.ZoomFactor - zoomFactor) > 0.001)
+                {
+                    _webView.ZoomFactor = zoomFactor;
+                }
+            }
+            catch (Exception ex)
+            {
+                PluginLog.Error("PreviewDockingForm.SetZoomFactor", ex);
             }
         }
 
@@ -173,6 +206,25 @@ namespace NppOmniMark.UI
         }
 
         /// <inheritdoc />
+        public void SendHudVisibility(bool visible)
+        {
+            if (!IsReady)
+                return;
+
+            try
+            {
+                long seq = ++_messageSequence;
+                double sentAt = FastJsonSerializer.GetUnixTimeMilliseconds();
+                string json = FastJsonSerializer.SerializeSetHudVisible(visible, seq, sentAt);
+                _webView.CoreWebView2.PostWebMessageAsJson(json);
+            }
+            catch (Exception ex)
+            {
+                PluginLog.Error("PreviewDockingForm.SendHudVisibility", ex);
+            }
+        }
+
+        /// <inheritdoc />
         public void UpdateWorkspaceMapping(string directoryPath)
         {
             if (_isDisposed || _webView?.CoreWebView2 == null)
@@ -203,6 +255,73 @@ namespace NppOmniMark.UI
             catch (Exception ex)
             {
                 PluginLog.Error("PreviewDockingForm.UpdateWorkspaceMapping", ex);
+            }
+        }
+
+        /// <inheritdoc />
+        public async Task<bool> ExportToPdfInteractiveAsync(string suggestedSourcePath)
+        {
+            if (!IsReady)
+                return false;
+
+            try
+            {
+                string sourcePath = string.IsNullOrWhiteSpace(suggestedSourcePath)
+                    ? _editorGateway.GetCurrentDocumentMetadata().FilePath
+                    : suggestedSourcePath;
+
+                using (var dialog = CreateExportSaveDialog(sourcePath, ".pdf", "PDF Document (*.pdf)|*.pdf", "Export Markdown Preview to PDF"))
+                {
+                    if (dialog.ShowDialog(this) != DialogResult.OK || string.IsNullOrWhiteSpace(dialog.FileName))
+                        return false;
+
+                    CoreWebView2PrintSettings printSettings = _webView.CoreWebView2.Environment.CreatePrintSettings();
+                    printSettings.ShouldPrintBackgrounds = true;
+                    printSettings.ShouldPrintHeaderAndFooter = false;
+                    printSettings.MarginTop = 0.4;
+                    printSettings.MarginBottom = 0.4;
+                    printSettings.MarginLeft = 0.4;
+                    printSettings.MarginRight = 0.4;
+
+                    bool succeeded = await _webView.CoreWebView2.PrintToPdfAsync(dialog.FileName, printSettings).ConfigureAwait(true);
+                    if (succeeded)
+                    {
+                        PluginLog.Info("Exported PDF successfully to: " + dialog.FileName);
+                    }
+                    else
+                    {
+                        PluginLog.Warn("CoreWebView2.PrintToPdfAsync returned false for: " + dialog.FileName);
+                    }
+                    return succeeded;
+                }
+            }
+            catch (Exception ex)
+            {
+                PluginLog.Error("PreviewDockingForm.ExportToPdfInteractiveAsync", ex);
+                return false;
+            }
+        }
+
+        /// <inheritdoc />
+        public void RequestHtmlExport(string suggestedSourcePath)
+        {
+            if (!IsReady)
+                return;
+
+            try
+            {
+                _pendingHtmlExportSourcePath = string.IsNullOrWhiteSpace(suggestedSourcePath)
+                    ? _editorGateway.GetCurrentDocumentMetadata().FilePath
+                    : suggestedSourcePath;
+
+                long seq = ++_messageSequence;
+                double sentAt = FastJsonSerializer.GetUnixTimeMilliseconds();
+                string json = FastJsonSerializer.SerializeRequestHtmlExport(seq, sentAt);
+                _webView.CoreWebView2.PostWebMessageAsJson(json);
+            }
+            catch (Exception ex)
+            {
+                PluginLog.Error("PreviewDockingForm.RequestHtmlExport", ex);
             }
         }
 
@@ -338,11 +457,116 @@ namespace NppOmniMark.UI
                             OnExternalLinkRequested?.Invoke(this, message.Url);
                         }
                         break;
+
+                    case IncomingMessageKind.ExportPdfRequested:
+                        _ = ExportToPdfInteractiveAsync(_editorGateway.GetCurrentDocumentMetadata().FilePath);
+                        break;
+
+                    case IncomingMessageKind.ExportHtmlRequested:
+                        RequestHtmlExport(_editorGateway.GetCurrentDocumentMetadata().FilePath);
+                        break;
+
+                    case IncomingMessageKind.HtmlExportReady:
+                        if (!string.IsNullOrEmpty(message.Html))
+                        {
+                            SaveExportedHtmlInteractive(message.Html, _pendingHtmlExportSourcePath);
+                        }
+                        break;
+
+                    case IncomingMessageKind.HudVisibilityChanged:
+                        if (message.HasVisible)
+                        {
+                            OnHudVisibilityChanged?.Invoke(this, message.Visible);
+                        }
+                        break;
                 }
             }
             catch (Exception ex)
             {
                 PluginLog.Error("PreviewDockingForm.HandleWebMessageReceived", ex);
+            }
+        }
+
+        private void SaveExportedHtmlInteractive(string htmlContent, string suggestedSourcePath)
+        {
+            try
+            {
+                string sourcePath = string.IsNullOrWhiteSpace(suggestedSourcePath)
+                    ? _editorGateway.GetCurrentDocumentMetadata().FilePath
+                    : suggestedSourcePath;
+
+                using (var dialog = CreateExportSaveDialog(sourcePath, ".html", "HTML Document (*.html)|*.html", "Export Markdown Preview to Standalone HTML"))
+                {
+                    if (dialog.ShowDialog(this) != DialogResult.OK || string.IsNullOrWhiteSpace(dialog.FileName))
+                        return;
+
+                    File.WriteAllText(dialog.FileName, htmlContent, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+                    PluginLog.Info("Exported standalone HTML successfully to: " + dialog.FileName);
+                }
+            }
+            catch (Exception ex)
+            {
+                PluginLog.Error("PreviewDockingForm.SaveExportedHtmlInteractive", ex);
+            }
+        }
+
+        private static SaveFileDialog CreateExportSaveDialog(string sourceFilePath, string targetExtension, string filter, string title)
+        {
+            string defaultFileName = "document" + targetExtension;
+            string initialDirectory = string.Empty;
+
+            if (!string.IsNullOrWhiteSpace(sourceFilePath))
+            {
+                try
+                {
+                    string baseName = Path.GetFileNameWithoutExtension(sourceFilePath);
+                    if (!string.IsNullOrWhiteSpace(baseName))
+                    {
+                        defaultFileName = baseName + targetExtension;
+                    }
+
+                    string dir = Path.GetDirectoryName(sourceFilePath);
+                    if (!string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir))
+                    {
+                        initialDirectory = dir;
+                    }
+                }
+                catch (ArgumentException)
+                {
+                    // Ignore invalid path characters from unsaved buffer captions
+                }
+            }
+
+            var dialog = new SaveFileDialog
+            {
+                Title = title,
+                Filter = filter,
+                DefaultExt = targetExtension.TrimStart('.'),
+                FileName = defaultFileName,
+                AddExtension = true,
+                OverwritePrompt = true
+            };
+
+            if (!string.IsNullOrEmpty(initialDirectory))
+            {
+                dialog.InitialDirectory = initialDirectory;
+            }
+
+            return dialog;
+        }
+
+        private void HandleZoomFactorChanged(object sender, EventArgs e)
+        {
+            if (_isDisposed || _webView == null)
+                return;
+
+            try
+            {
+                OnZoomFactorChanged?.Invoke(this, _webView.ZoomFactor);
+            }
+            catch (Exception ex)
+            {
+                PluginLog.Error("PreviewDockingForm.HandleZoomFactorChanged", ex);
             }
         }
 
@@ -382,14 +606,18 @@ namespace NppOmniMark.UI
 
                 if (disposing)
                 {
-                    if (_webView?.CoreWebView2 != null)
+                    if (_webView != null)
                     {
-                        _webView.CoreWebView2.WebMessageReceived -= HandleWebMessageReceived;
-                        _webView.CoreWebView2.NavigationStarting -= HandleNavigationStarting;
-                        _webView.CoreWebView2.NewWindowRequested -= HandleNewWindowRequested;
-                    }
+                        _webView.ZoomFactorChanged -= HandleZoomFactorChanged;
+                        if (_webView.CoreWebView2 != null)
+                        {
+                            _webView.CoreWebView2.WebMessageReceived -= HandleWebMessageReceived;
+                            _webView.CoreWebView2.NavigationStarting -= HandleNavigationStarting;
+                            _webView.CoreWebView2.NewWindowRequested -= HandleNewWindowRequested;
+                        }
 
-                    _webView?.Dispose();
+                        _webView.Dispose();
+                    }
                 }
             }
 

@@ -230,7 +230,7 @@ function renderCodeFenceBlock(
     `data-line-start="${lineStart}" data-line-end="${lineEnd}">` +
     `<div class="code-block-header">` +
     `<span class="code-lang-label">${escapeHtml(displayLang)}</span>` +
-    `<button type="button" class="copy-code-btn" title="Copy code to clipboard">Copy</button>` +
+    `<button type="button" class="code-copy-btn copy-code-btn" title="Copy code to clipboard">Copy</button>` +
     `</div>` +
     `<pre class="hljs"><code class="language-${escapeHtml(validLang || 'plaintext')}">${highlightedHtml}</code></pre>` +
     `</div>`

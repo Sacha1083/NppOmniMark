@@ -175,21 +175,32 @@ body {
     font-weight: 600;
 }
 
+.hud-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+}
+
+.hud-action-btn,
 .hud-toggle-btn {
     background: transparent;
-    border: 1px solid transparent;
+    border: 1px solid var(--border-color);
     color: var(--fg-muted);
     cursor: pointer;
     font-family: inherit;
     font-size: 11px;
-    padding: 1px 5px;
+    padding: 1px 6px;
     border-radius: 3px;
     flex-shrink: 0;
+    transition: color 100ms ease, border-color 100ms ease, background-color 100ms ease;
 }
 
+.hud-action-btn:hover,
 .hud-toggle-btn:hover {
     color: var(--fg-primary);
-    border-color: var(--border-color);
+    border-color: var(--accent-color);
+    background-color: var(--bg-primary);
 }
 
 /* ==========================================================================
@@ -656,3 +667,58 @@ body {
 .mermaid-container.mermaid-has-error .mermaid-error-banner {
     display: block;
 }
+
+/* ==========================================================================
+   Print & PDF Export Styles (@media print)
+   ========================================================================== */
+
+@media print {
+    html,
+    body,
+    #app-shell,
+    #viewport-container {
+        height: auto !important;
+        overflow: visible !important;
+        padding: 0 !important;
+        margin: 0 !important;
+    }
+
+    #diagnostic-hud,
+    #truncation-alert,
+    .code-copy-btn {
+        display: none !important;
+    }
+
+    .markdown-body {
+        max-width: 100% !important;
+    }
+
+    .markdown-body .active-cursor-block {
+        box-shadow: none !important;
+        background-color: transparent !important;
+    }
+
+    .markdown-body h1,
+    .markdown-body h2,
+    .markdown-body h3,
+    .markdown-body h4 {
+        page-break-after: avoid;
+        break-after: avoid;
+    }
+
+    .code-block-wrapper,
+    .katex-block-container,
+    .mermaid-container,
+    .markdown-body blockquote,
+    .markdown-body table tr,
+    .markdown-body img {
+        page-break-inside: avoid;
+        break-inside: avoid;
+    }
+
+    .code-block-wrapper pre.hljs {
+        white-space: pre-wrap !important;
+        word-break: break-word !important;
+    }
+}
+

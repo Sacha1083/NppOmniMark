@@ -25,7 +25,7 @@ export class LruCache<K, V> {
    */
   constructor(capacity: number) {
     if (capacity <= 0 || !Number.isFinite(capacity)) {
-      throw new Error(`Invalid LruCache capacity: ${capacity}`);
+      throw new RangeError(`Invalid LruCache capacity: ${capacity}`);
     }
     this.maxCapacity = Math.floor(capacity);
   }

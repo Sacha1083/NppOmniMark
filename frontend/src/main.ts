@@ -44,6 +44,8 @@ class PreviewApplication {
     private readonly hudKatexCache: HTMLElement;
     private readonly hudMermaidCache: HTMLElement;
     private readonly hudTheme: HTMLElement;
+    private readonly hudExportPdfBtn: HTMLButtonElement;
+    private readonly hudExportHtmlBtn: HTMLButtonElement;
     private readonly hudToggleBtn: HTMLButtonElement;
     private readonly truncationAlert: HTMLElement;
     private readonly viewportContainer: HTMLElement;
@@ -60,6 +62,8 @@ class PreviewApplication {
         this.hudKatexCache = this.requireElement<HTMLElement>('hud-katex-cache');
         this.hudMermaidCache = this.requireElement<HTMLElement>('hud-mermaid-cache');
         this.hudTheme = this.requireElement<HTMLElement>('hud-theme');
+        this.hudExportPdfBtn = this.requireElement<HTMLButtonElement>('hud-export-pdf-btn');
+        this.hudExportHtmlBtn = this.requireElement<HTMLButtonElement>('hud-export-html-btn');
         this.hudToggleBtn = this.requireElement<HTMLButtonElement>('hud-toggle-btn');
         this.truncationAlert = this.requireElement<HTMLElement>('truncation-alert');
         this.viewportContainer = this.requireElement<HTMLElement>('viewport-container');
@@ -98,9 +102,21 @@ class PreviewApplication {
     }
 
     private bindUiEvents(): void {
+        this.hudExportPdfBtn.addEventListener('click', () => {
+            postHostMessage({ type: 'EXPORT_PDF_REQUESTED' });
+        });
+
+        this.hudExportHtmlBtn.addEventListener('click', () => {
+            this.emitStandaloneHtmlExport();
+        });
+
         this.hudToggleBtn.addEventListener('click', () => {
             const collapsed = this.hudBar.classList.toggle('hud-collapsed');
             this.hudToggleBtn.textContent = collapsed ? 'Stats' : 'Hide';
+            postHostMessage({
+                type: 'HUD_VISIBILITY_CHANGED',
+                visible: !collapsed
+            });
         });
 
         this.previewContent.addEventListener('click', (event: MouseEvent) => {
@@ -246,8 +262,83 @@ class PreviewApplication {
                         this.hudTheme.textContent = message.payload.isDark ? 'Dark' : 'Light';
                     }
                     break;
+
+                case 'REQUEST_HTML_EXPORT':
+                    this.emitStandaloneHtmlExport();
+                    break;
+
+                case 'SET_HUD_VISIBLE':
+                    if (message.payload) {
+                        const visible = Boolean(message.payload.visible);
+                        this.hudBar.classList.toggle('hud-collapsed', !visible);
+                        this.hudToggleBtn.textContent = visible ? 'Hide' : 'Stats';
+                    }
+                    break;
             }
         });
+    }
+
+    private emitStandaloneHtmlExport(): void {
+        const html = this.buildStandaloneHtmlDocument();
+        postHostMessage({
+            type: 'HTML_EXPORT_READY',
+            html
+        });
+    }
+
+    private buildStandaloneHtmlDocument(): string {
+        const title = extractFileName(this.lastRenderPayload?.filePath ?? 'Document');
+        const isDark = this.themeManager.isDark;
+        const rootInlineStyle = document.documentElement.getAttribute('style') ?? '';
+
+        const cssChunks: string[] = [];
+        for (let i = 0; i < document.styleSheets.length; i++) {
+            const sheet = document.styleSheets[i];
+            try {
+                const rules = sheet.cssRules;
+                for (let j = 0; j < rules.length; j++) {
+                    const ruleText = rules[j].cssText;
+                    // Strip local relative font @font-face declarations that would 404 in standalone files
+                    if (!ruleText.startsWith('@font-face') || ruleText.includes('data:font/')) {
+                        cssChunks.push(ruleText);
+                    }
+                }
+            } catch {
+                // Ignore cross-origin stylesheet access errors if any
+            }
+        }
+
+        // Clone preview content and strip interactive/editor-only UI artifacts
+        const clone = this.previewContent.cloneNode(true) as HTMLElement;
+        const copyButtons = clone.querySelectorAll('.code-copy-btn');
+        for (let i = 0; i < copyButtons.length; i++) {
+            copyButtons[i].remove();
+        }
+        const activeBlocks = clone.querySelectorAll('.active-cursor-block');
+        for (let i = 0; i < activeBlocks.length; i++) {
+            activeBlocks[i].classList.remove('active-cursor-block');
+        }
+
+        return [
+            '<!DOCTYPE html>',
+            `<html lang="en" data-theme="${isDark ? 'dark' : 'light'}" class="theme-${isDark ? 'dark' : 'light'}"${rootInlineStyle ? ` style="${rootInlineStyle.replace(/"/g, '&quot;')}"` : ''}>`,
+            '<head>',
+            '    <meta charset="UTF-8" />',
+            '    <meta name="viewport" content="width=device-width, initial-scale=1.0" />',
+            `    <title>${title.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</title>`,
+            '    <style>',
+            cssChunks.join('\n'),
+            '        html, body { height: auto !important; overflow: auto !important; }',
+            '        .standalone-container { max-width: 920px; margin: 0 auto; padding: 32px 24px 64px; }',
+            '    </style>',
+            '</head>',
+            '<body>',
+            '    <main class="standalone-container">',
+            `        <article class="markdown-body">${clone.innerHTML}</article>`,
+            '    </main>',
+            '</body>',
+            '</html>'
+        ].join('\n');
     }
 
     private handleRenderMarkdown(payload: RenderMarkdownPayload): void {
@@ -287,11 +378,11 @@ class PreviewApplication {
 
     private updateCacheTelemetry(): void {
         const katexStats = getKatexCacheStats();
-        const katexHitPct = Math.round(katexStats.hitRate * 100);
+        const katexHitPct = Math.round(katexStats.hitRate);
         this.hudKatexCache.textContent = `${katexHitPct}% (${katexStats.size})`;
 
         const mermaidStats = getMermaidCacheStats();
-        const mermaidHitPct = Math.round(mermaidStats.hitRate * 100);
+        const mermaidHitPct = Math.round(mermaidStats.hitRate);
         this.hudMermaidCache.textContent = `${mermaidHitPct}% (${mermaidStats.size})`;
     }
 }

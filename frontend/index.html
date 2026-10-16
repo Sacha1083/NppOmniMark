@@ -20,7 +20,11 @@
                 <span class="hud-pill" title="Mermaid SVG LRU cache hit rate">Mermaid: <strong id="hud-mermaid-cache">0% (0)</strong></span>
                 <span class="hud-pill" title="Active Notepad++ theme polarity">Theme: <strong id="hud-theme">Dark</strong></span>
             </div>
-            <button id="hud-toggle-btn" class="hud-toggle-btn" type="button" title="Toggle telemetry metrics">Hide</button>
+            <div class="hud-actions">
+                <button id="hud-export-pdf-btn" class="hud-action-btn" type="button" title="Export rendered document to PDF">PDF</button>
+                <button id="hud-export-html-btn" class="hud-action-btn" type="button" title="Export self-contained standalone HTML">HTML</button>
+                <button id="hud-toggle-btn" class="hud-toggle-btn" type="button" title="Toggle telemetry metrics">Hide</button>
+            </div>
         </header>
 
         <div id="truncation-alert" class="truncation-banner" role="alert">
