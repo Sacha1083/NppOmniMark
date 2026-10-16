@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark" class="theme-dark">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self' https://npp-markdown.local https://npp-workspace.local data: blob:; style-src 'self' 'unsafe-inline' https://npp-markdown.local; script-src 'self' 'unsafe-inline' https://npp-markdown.local; img-src 'self' https: http: data: blob:; font-src 'self' https://npp-markdown.local data:;" />
+    <title>NppOmniMark Live Preview</title>
+</head>
+<body>
+    <div id="app-shell">
+        <header id="diagnostic-hud" class="hud-bar" role="status" aria-label="Preview telemetry bar">
+            <div class="hud-left">
+                <span id="hud-file" class="hud-file-badge" title="Active document">Ready</span>
+            </div>
+            <div class="hud-metrics">
+                <span class="hud-pill" title="Total logical lines">Lines: <strong id="hud-lines">0</strong></span>
+                <span class="hud-pill" title="Active editor caret line (1-based)">Ln: <strong id="hud-caret">1</strong></span>
+                <span class="hud-pill" title="Markdown parse + DOM reconciliation latency">Render: <strong id="hud-render-ms">0.0 ms</strong></span>
+                <span class="hud-pill" title="KaTeX LRU cache hit rate">KaTeX: <strong id="hud-katex-cache">0% (0)</strong></span>
+                <span class="hud-pill" title="Mermaid SVG LRU cache hit rate">Mermaid: <strong id="hud-mermaid-cache">0% (0)</strong></span>
+                <span class="hud-pill" title="Active Notepad++ theme polarity">Theme: <strong id="hud-theme">Dark</strong></span>
+            </div>
+            <button id="hud-toggle-btn" class="hud-toggle-btn" type="button" title="Toggle telemetry metrics">Hide</button>
+        </header>
+
+        <div id="truncation-alert" class="truncation-banner" role="alert">
+            Document exceeds the 5 MB live preview safety limit. Showing truncated content for optimal responsiveness.
+        </div>
+
+        <main id="viewport-container">
+            <article id="preview-content" class="markdown-body"></article>
+        </main>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
