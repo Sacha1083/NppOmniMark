@@ -1,4 +1,4 @@
-﻿// NPP plugin platform for .Net v0.94.00 by Kasper B. Graversen etc.
+// NPP plugin platform for .Net v0.94.00 by Kasper B. Graversen etc.
 using System;
 using System.Drawing;
 using System.Runtime.InteropServices;
@@ -447,5 +447,8 @@ namespace Kbg.NppPluginNET.PluginInfrastructure
         /// <returns></returns>
         [DllImport("user32")]
         public static extern int GetScrollInfo(IntPtr hwnd, int nBar, ref ScrollInfo scrollInfo);
+
+        [DllImport("user32")]
+        public static extern bool IsWindowVisible(IntPtr hWnd);
     }
 }

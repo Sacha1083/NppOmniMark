@@ -33,6 +33,7 @@ namespace NppOmniMark
         private static PreviewCoordinator _coordinator;
         private static PluginSettings _settings;
         private static Icon _tabIcon;
+        private static IntPtr _ptrNppTbData = IntPtr.Zero;
         private static bool _scrollSyncEnabled = true;
 
         /// <summary>
@@ -147,7 +148,7 @@ namespace NppOmniMark
                 {
                     if (_settings != null && _settings.AutoOpenOnMarkdownFiles)
                     {
-                        bool isPanelVisible = _dockingForm != null && !_dockingForm.IsDisposed && _dockingForm.Visible;
+                        bool isPanelVisible = _dockingForm != null && !_dockingForm.IsDisposed && _dockingForm.IsVisible;
                         if (!isPanelVisible && _editorGateway != null)
                         {
                             string activePath = _editorGateway.GetCurrentDocumentMetadata().FilePath;
@@ -194,9 +195,13 @@ namespace NppOmniMark
         {
             try
             {
-                EnsureInitialized();
+                if (_dockingForm == null || _dockingForm.IsDisposed)
+                {
+                    ShowPreviewPanel();
+                    return;
+                }
 
-                if (_dockingForm.Visible)
+                if (_dockingForm.IsVisible)
                 {
                     Win32.SendMessage(PluginBase.nppData._nppHandle, (uint)NppMsg.NPPM_DMMHIDE, 0, _dockingForm.Handle);
                     Win32.SendMessage(PluginBase.nppData._nppHandle, (uint)NppMsg.NPPM_SETMENUITEMCHECK, PluginBase._funcItems.Items[CmdTogglePreview]._cmdID, 0);
@@ -274,7 +279,7 @@ namespace NppOmniMark
         {
             try
             {
-                if (_dockingForm == null || _dockingForm.IsDisposed || !_dockingForm.Visible)
+                if (_dockingForm == null || _dockingForm.IsDisposed || !_dockingForm.IsVisible)
                 {
                     ShowPreviewPanel();
                 }
@@ -298,7 +303,7 @@ namespace NppOmniMark
         {
             try
             {
-                if (_dockingForm == null || _dockingForm.IsDisposed || !_dockingForm.Visible)
+                if (_dockingForm == null || _dockingForm.IsDisposed || !_dockingForm.IsVisible)
                 {
                     ShowPreviewPanel();
                 }
@@ -345,6 +350,12 @@ namespace NppOmniMark
                 {
                     _tabIcon.Dispose();
                     _tabIcon = null;
+                }
+
+                if (_ptrNppTbData != IntPtr.Zero)
+                {
+                    Marshal.FreeHGlobal(_ptrNppTbData);
+                    _ptrNppTbData = IntPtr.Zero;
                 }
 
                 _editorGateway = null;
@@ -441,20 +452,18 @@ namespace NppOmniMark
                 pszName = "Markdown Live Preview",
                 dlgID = CmdTogglePreview,
                 uMask = NppTbMsg.DWS_DF_CONT_RIGHT | NppTbMsg.DWS_ICONTAB,
-                hIconTab = (uint)_tabIcon.Handle,
+                hIconTab = _tabIcon.Handle,
                 pszModuleName = PluginName
             };
 
-            IntPtr ptrTbData = Marshal.AllocHGlobal(Marshal.SizeOf(tbData));
-            try
+            if (_ptrNppTbData != IntPtr.Zero)
             {
-                Marshal.StructureToPtr(tbData, ptrTbData, false);
-                Win32.SendMessage(PluginBase.nppData._nppHandle, (uint)NppMsg.NPPM_DMMREGASDCKDLG, 0, ptrTbData);
+                Marshal.FreeHGlobal(_ptrNppTbData);
             }
-            finally
-            {
-                Marshal.FreeHGlobal(ptrTbData);
-            }
+
+            _ptrNppTbData = Marshal.AllocHGlobal(Marshal.SizeOf(tbData));
+            Marshal.StructureToPtr(tbData, _ptrNppTbData, false);
+            Win32.SendMessage(PluginBase.nppData._nppHandle, (uint)NppMsg.NPPM_DMMREGASDCKDLG, 0, _ptrNppTbData);
         }
 
         private static Assembly ResolvePluginDependencies(object sender, ResolveEventArgs args)

@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using Kbg.NppPluginNET.PluginInfrastructure;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 using NppOmniMark.Core.Abstractions;
@@ -32,7 +33,7 @@ namespace NppOmniMark.UI
         public bool IsReady => _isReady && !_isDisposed && _webView?.CoreWebView2 != null;
 
         /// <inheritdoc />
-        public bool IsVisible => Visible && !IsDisposed && ClientRectangle.Width > 0 && ClientRectangle.Height > 0;
+        public bool IsVisible => !_isDisposed && IsHandleCreated && Win32.IsWindowVisible(Handle) && ClientRectangle.Width > 0 && ClientRectangle.Height > 0;
 
         /// <inheritdoc />
         public event EventHandler<PreviewScrolledEventArgs> OnPreviewScrolled;
@@ -328,7 +329,7 @@ namespace NppOmniMark.UI
         /// <inheritdoc />
         public void OpenDevTools()
         {
-            if (IsReady)
+            if (!_isDisposed && _webView?.CoreWebView2 != null)
             {
                 _webView.CoreWebView2.OpenDevToolsWindow();
             }
@@ -395,12 +396,7 @@ namespace NppOmniMark.UI
             settings.IsStatusBarEnabled = false;
             settings.AreDefaultContextMenusEnabled = false;
             settings.IsBuiltInErrorPageEnabled = false;
-
-#if DEBUG
             settings.AreDevToolsEnabled = true;
-#else
-            settings.AreDevToolsEnabled = false;
-#endif
         }
 
         private void ConfigureVirtualHostMappings()
