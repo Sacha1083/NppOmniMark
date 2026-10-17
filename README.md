@@ -2,6 +2,8 @@
 
 > **High-performance, 100% offline-first native docking Markdown, LaTeX, and Mermaid preview engine for Notepad++ powered by Microsoft Edge WebView2, zero-LOH buffer streaming, and incremental DOM diffing.**
 
+🌐 **[English](README.md) | [Español](README.es.md)**
+
 [![CI](https://github.com/Sacha1083/NppOmniMark/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Sacha1083/NppOmniMark/actions/workflows/ci.yml)
 [![Release Packaging](https://github.com/Sacha1083/NppOmniMark/actions/workflows/release.yml/badge.svg)](https://github.com/Sacha1083/NppOmniMark/actions/workflows/release.yml)
 [![Platform](https://img.shields.io/badge/Notepad%2B%2B-x64%20%7C%20x86-007ACC?logo=notepad%2B%2B&logoColor=white)](#-installation--deployment)
@@ -194,6 +196,29 @@ msbuild NppOmniMark.sln /t:Rebuild /p:Configuration=Release /p:Platform=x86 /v:m
 
 # Run the automated host unit tests
 .\NppOmniMark.Tests\bin\Release-x64\NppOmniMark.Tests.exe
+```
+
+### 3. All-in-One Local Build & Deployment Script (`deploy-local.ps1`)
+
+> [!NOTE]
+> Pressing **"Build Solution" in Rider or Visual Studio** only compiles the C# host to `NppOmniMark\bin\<Configuration>-<Platform>\`. It does **not** re-bundle the TypeScript/Vite frontend and does **not** update `dist/` or install into Notepad++.
+
+To automate the complete pipeline (compiling the frontend, building C#, staging the distribution bundle in `dist/`, and optionally deploying to Notepad++), use [`scripts/deploy-local.ps1`](scripts/deploy-local.ps1):
+
+```powershell
+# 🚀 Active Dev: Build everything + auto-deploy & test in Notepad++
+# 1. Compiles Vite frontend bundle into NppOmniMark/assets/
+# 2. Builds C# solution with MSBuild
+# 3. Packages clean staging bundle into dist/NppOmniMark/
+# 4. Safely closes Notepad++, copies plugin to C:\Program Files\Notepad++\plugins\ (auto-elevates via UAC), and restarts Notepad++
+.\scripts\deploy-local.ps1
+
+# 📦 Staging Only: Compile everything & update dist/ without touching Notepad++
+# Runs steps 1-3 above, leaving the finished distribution folder in dist/NppOmniMark/
+.\scripts\deploy-local.ps1 -StageOnly
+
+# 🛠️ Debug or custom install directory
+.\scripts\deploy-local.ps1 -Configuration Debug -NotepadPlusPlusDir "C:\Program Files\Notepad++"
 ```
 
 ---
