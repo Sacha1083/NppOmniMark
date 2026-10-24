@@ -69,13 +69,14 @@ namespace NppOmniMark.UI
         {
             _editorGateway = editorGateway ?? throw new ArgumentNullException(nameof(editorGateway));
             _settings = settings ?? PluginSettings.Load(_editorGateway.GetPluginsConfigDirectory());
+            LocalizedStrings strings = Localization.Get(_settings.Language);
 
             // Configure Form for Notepad++ Docking Manager
             FormBorderStyle = FormBorderStyle.None;
             TopLevel = false;
             KeyPreview = true;
             ShowInTaskbar = false;
-            Text = "Markdown Live Preview";
+            Text = strings.DockingPanelTitle;
 
             Color initialBg = Color.FromArgb(30, 30, 30);
             Color initialFg = Color.FromArgb(212, 212, 212);
@@ -138,7 +139,7 @@ namespace NppOmniMark.UI
 
             _splashTitleLabel = new Label
             {
-                Text = "Cargando WebView2...",
+                Text = strings.SplashLoadingTitle,
                 Font = new Font("Segoe UI", 11F, FontStyle.Bold, GraphicsUnit.Point),
                 ForeColor = initialFg,
                 AutoSize = true,
@@ -149,7 +150,7 @@ namespace NppOmniMark.UI
 
             _splashSubtitleLabel = new Label
             {
-                Text = "Iniciando motor de previsualización...",
+                Text = strings.SplashLoadingSubtitle,
                 Font = new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point),
                 ForeColor = initialMuted,
                 AutoSize = true,
@@ -357,6 +358,48 @@ namespace NppOmniMark.UI
             }
         }
 
+        /// <summary>
+        /// Dispatches a serialized <c>SET_LANGUAGE</c> envelope to WebView2 to synchronize the UI locale.
+        /// </summary>
+        /// <param name="languageCode">Two-letter ISO language code (<c>"es"</c> or <c>"en"</c>).</param>
+        public void SendLanguageUpdate(string languageCode)
+        {
+            if (!IsReady)
+                return;
+
+            try
+            {
+                long seq = ++_messageSequence;
+                double sentAt = FastJsonSerializer.GetUnixTimeMilliseconds();
+                string json = FastJsonSerializer.SerializeSetLanguage(languageCode, seq, sentAt);
+                _webView.CoreWebView2.PostWebMessageAsJson(json);
+            }
+            catch (Exception ex)
+            {
+                PluginLog.Error("PreviewDockingForm.SendLanguageUpdate", ex);
+            }
+        }
+
+        /// <summary>
+        /// Refreshes native WinForms labels and captions to match the current language in <see cref="PluginSettings"/>.
+        /// </summary>
+        public void UpdateLocalizedUi()
+        {
+            if (_isDisposed)
+                return;
+
+            LocalizedStrings strings = Localization.Get(_settings != null ? _settings.Language : AppLanguage.Auto);
+            Text = strings.DockingPanelTitle;
+            if (_splashTitleLabel != null)
+            {
+                _splashTitleLabel.Text = strings.SplashLoadingTitle;
+            }
+            if (_splashSubtitleLabel != null)
+            {
+                _splashSubtitleLabel.Text = strings.SplashLoadingSubtitle;
+            }
+        }
+
         /// <inheritdoc />
         public void UpdateWorkspaceMapping(string directoryPath)
         {
@@ -419,7 +462,8 @@ namespace NppOmniMark.UI
                     ? _editorGateway.GetCurrentDocumentMetadata().FilePath
                     : suggestedSourcePath;
 
-                using (var dialog = CreateExportSaveDialog(sourcePath, ".pdf", "PDF Document (*.pdf)|*.pdf", "Export Markdown Preview to PDF"))
+                LocalizedStrings strings = Localization.Get(_settings != null ? _settings.Language : AppLanguage.Auto);
+                using (var dialog = CreateExportSaveDialog(sourcePath, ".pdf", strings.ExportPdfSaveDialogFilter, strings.ExportPdfSaveDialogTitle))
                 {
                     if (dialog.ShowDialog(this) != DialogResult.OK || string.IsNullOrWhiteSpace(dialog.FileName))
                         return false;
@@ -653,7 +697,8 @@ namespace NppOmniMark.UI
                     ? _editorGateway.GetCurrentDocumentMetadata().FilePath
                     : suggestedSourcePath;
 
-                using (var dialog = CreateExportSaveDialog(sourcePath, ".html", "HTML Document (*.html)|*.html", "Export Markdown Preview to Standalone HTML"))
+                LocalizedStrings strings = Localization.Get(_settings != null ? _settings.Language : AppLanguage.Auto);
+                using (var dialog = CreateExportSaveDialog(sourcePath, ".html", strings.ExportHtmlSaveDialogFilter, strings.ExportHtmlSaveDialogTitle))
                 {
                     if (dialog.ShowDialog(this) != DialogResult.OK || string.IsNullOrWhiteSpace(dialog.FileName))
                         return;

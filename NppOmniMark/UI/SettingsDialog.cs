@@ -1,0 +1,328 @@
+using System;
+using System.Drawing;
+using System.Windows.Forms;
+using NppOmniMark.Core.Configuration;
+
+namespace NppOmniMark.UI
+{
+    /// <summary>
+    /// Modal dialog allowing the user to configure NppOmniMark preferences:
+    /// UI language (Auto / Spanish / English), auto-open behavior, scroll synchronization,
+    /// diagnostic HUD visibility, GPU hardware acceleration, and Developer Tools access.
+    /// </summary>
+    public sealed class SettingsDialog : Form
+    {
+        private readonly PluginSettings _settings;
+        private readonly Action _onOpenDevTools;
+
+        private readonly GroupBox _languageGroup;
+        private readonly Label _languageLabel;
+        private readonly ComboBox _languageCombo;
+
+        private readonly GroupBox _behaviorGroup;
+        private readonly CheckBox _autoOpenMarkdownCheck;
+        private readonly CheckBox _syncScrollCheck;
+        private readonly CheckBox _showHudCheck;
+
+        private readonly GroupBox _performanceGroup;
+        private readonly CheckBox _hardwareAccelerationCheck;
+        private readonly Label _hardwareAccelerationHintLabel;
+        private readonly Button _openDevToolsBtn;
+
+        private readonly Button _saveBtn;
+        private readonly Button _cancelBtn;
+
+        private bool _suppressLanguageChange;
+
+        /// <summary>
+        /// Gets a value indicating whether the GPU hardware acceleration setting was modified by the user.
+        /// </summary>
+        public bool HardwareAccelerationChanged { get; private set; }
+
+        /// <summary>
+        /// Initializes a new instance of <see cref="SettingsDialog"/>.
+        /// </summary>
+        /// <param name="settings">Persistent plugin settings instance.</param>
+        /// <param name="onOpenDevTools">Optional callback to open Chromium Developer Tools.</param>
+        public SettingsDialog(PluginSettings settings, Action onOpenDevTools = null)
+        {
+            _settings = settings ?? throw new ArgumentNullException(nameof(settings));
+            _onOpenDevTools = onOpenDevTools;
+
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = false;
+            MinimizeBox = false;
+            ShowInTaskbar = false;
+            StartPosition = FormStartPosition.CenterParent;
+            AutoScaleMode = AutoScaleMode.Font;
+            Font = new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point);
+            ClientSize = new Size(460, 415);
+
+            var rootLayout = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                Padding = new Padding(14),
+                ColumnCount = 1,
+                RowCount = 4,
+                AutoSize = false
+            };
+            rootLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            rootLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            rootLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            rootLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+            // 1. Interface Language Group
+            _languageGroup = new GroupBox
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                Padding = new Padding(12, 8, 12, 10),
+                Margin = new Padding(0, 0, 0, 10)
+            };
+
+            var languageGrid = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                ColumnCount = 2,
+                RowCount = 1
+            };
+            languageGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 110F));
+            languageGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+
+            _languageLabel = new Label
+            {
+                AutoSize = true,
+                Anchor = AnchorStyles.Left,
+                Margin = new Padding(0, 4, 6, 4)
+            };
+            _languageCombo = new ComboBox
+            {
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Dock = DockStyle.Fill,
+                Margin = new Padding(0, 3, 0, 3)
+            };
+            _languageCombo.SelectedIndexChanged += HandleLanguageComboSelectionChanged;
+
+            languageGrid.Controls.Add(_languageLabel, 0, 0);
+            languageGrid.Controls.Add(_languageCombo, 1, 0);
+            _languageGroup.Controls.Add(languageGrid);
+            rootLayout.Controls.Add(_languageGroup, 0, 0);
+
+            // 2. Behavior & Display Group
+            _behaviorGroup = new GroupBox
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                Padding = new Padding(12, 8, 12, 10),
+                Margin = new Padding(0, 0, 0, 10)
+            };
+
+            var behaviorStack = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                FlowDirection = FlowDirection.TopDown,
+                AutoSize = true,
+                WrapContents = false
+            };
+
+            _autoOpenMarkdownCheck = new CheckBox
+            {
+                AutoSize = true,
+                Margin = new Padding(0, 2, 0, 6)
+            };
+
+            _syncScrollCheck = new CheckBox
+            {
+                AutoSize = true,
+                Margin = new Padding(0, 2, 0, 6)
+            };
+
+            _showHudCheck = new CheckBox
+            {
+                AutoSize = true,
+                Margin = new Padding(0, 2, 0, 2)
+            };
+
+            behaviorStack.Controls.Add(_autoOpenMarkdownCheck);
+            behaviorStack.Controls.Add(_syncScrollCheck);
+            behaviorStack.Controls.Add(_showHudCheck);
+            _behaviorGroup.Controls.Add(behaviorStack);
+            rootLayout.Controls.Add(_behaviorGroup, 0, 1);
+
+            // 3. Performance & Diagnostics Group
+            _performanceGroup = new GroupBox
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                Padding = new Padding(12, 8, 12, 12),
+                Margin = new Padding(0, 0, 0, 12)
+            };
+
+            var performanceStack = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                FlowDirection = FlowDirection.TopDown,
+                AutoSize = true,
+                WrapContents = false
+            };
+
+            _hardwareAccelerationCheck = new CheckBox
+            {
+                AutoSize = true,
+                Margin = new Padding(0, 2, 0, 3)
+            };
+
+            _hardwareAccelerationHintLabel = new Label
+            {
+                AutoSize = true,
+                ForeColor = SystemColors.GrayText,
+                Font = new Font("Segoe UI", 8.25F, FontStyle.Regular, GraphicsUnit.Point),
+                Margin = new Padding(18, 0, 0, 10)
+            };
+
+            _openDevToolsBtn = new Button
+            {
+                AutoSize = true,
+                Padding = new Padding(8, 2, 8, 2),
+                Margin = new Padding(0, 2, 0, 0)
+            };
+            _openDevToolsBtn.Click += HandleOpenDevToolsClicked;
+
+            performanceStack.Controls.Add(_hardwareAccelerationCheck);
+            performanceStack.Controls.Add(_hardwareAccelerationHintLabel);
+            performanceStack.Controls.Add(_openDevToolsBtn);
+            _performanceGroup.Controls.Add(performanceStack);
+            rootLayout.Controls.Add(_performanceGroup, 0, 2);
+
+            // 4. Bottom Action Bar
+            var buttonBar = new TableLayoutPanel
+            {
+                Dock = DockStyle.Bottom,
+                AutoSize = true,
+                ColumnCount = 3,
+                RowCount = 1,
+                Margin = new Padding(0, 4, 0, 0)
+            };
+            buttonBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            buttonBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            buttonBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+
+            _saveBtn = new Button
+            {
+                DialogResult = DialogResult.OK,
+                AutoSize = true,
+                MinimumSize = new Size(92, 0),
+                Padding = new Padding(10, 2, 10, 2),
+                Anchor = AnchorStyles.Right | AnchorStyles.Bottom,
+                Margin = new Padding(0, 0, 8, 0)
+            };
+            _saveBtn.Click += HandleSaveClicked;
+
+            _cancelBtn = new Button
+            {
+                DialogResult = DialogResult.Cancel,
+                AutoSize = true,
+                MinimumSize = new Size(92, 0),
+                Padding = new Padding(10, 2, 10, 2),
+                Anchor = AnchorStyles.Right | AnchorStyles.Bottom,
+                Margin = new Padding(0)
+            };
+
+            buttonBar.Controls.Add(_saveBtn, 1, 0);
+            buttonBar.Controls.Add(_cancelBtn, 2, 0);
+            rootLayout.Controls.Add(buttonBar, 0, 3);
+
+            Controls.Add(rootLayout);
+
+            AcceptButton = _saveBtn;
+            CancelButton = _cancelBtn;
+
+            LoadFromSettings();
+        }
+
+        private void LoadFromSettings()
+        {
+            _autoOpenMarkdownCheck.Checked = _settings.AutoOpenOnMarkdownFiles;
+            _syncScrollCheck.Checked = _settings.SyncScrollEnabled;
+            _showHudCheck.Checked = _settings.HudVisible;
+            _hardwareAccelerationCheck.Checked = _settings.HardwareAccelerationEnabled;
+
+            ApplyLocalizedStrings(_settings.Language);
+        }
+
+        private void ApplyLocalizedStrings(AppLanguage selectedLanguage)
+        {
+            LocalizedStrings strings = Localization.Get(selectedLanguage);
+
+            Text = strings.SettingsDialogTitle;
+            _languageGroup.Text = strings.SettingsLanguageGroup;
+            _languageLabel.Text = strings.SettingsLanguageLabel;
+
+            _suppressLanguageChange = true;
+            try
+            {
+                int index = (int)selectedLanguage;
+                if (_languageCombo.Items.Count != 3)
+                {
+                    _languageCombo.Items.Clear();
+                    _languageCombo.Items.Add(strings.SettingsLanguageAutoOption);
+                    _languageCombo.Items.Add(strings.SettingsLanguageSpanishOption);
+                    _languageCombo.Items.Add(strings.SettingsLanguageEnglishOption);
+                }
+                else
+                {
+                    _languageCombo.Items[0] = strings.SettingsLanguageAutoOption;
+                    _languageCombo.Items[1] = strings.SettingsLanguageSpanishOption;
+                    _languageCombo.Items[2] = strings.SettingsLanguageEnglishOption;
+                }
+
+                _languageCombo.SelectedIndex = (index >= 0 && index < 3) ? index : 0;
+            }
+            finally
+            {
+                _suppressLanguageChange = false;
+            }
+
+            _behaviorGroup.Text = strings.SettingsBehaviorGroup;
+            _autoOpenMarkdownCheck.Text = strings.SettingsAutoOpenMarkdownCheckbox;
+            _syncScrollCheck.Text = strings.SettingsSyncScrollCheckbox;
+            _showHudCheck.Text = strings.SettingsShowHudCheckbox;
+
+            _performanceGroup.Text = strings.SettingsPerformanceGroup;
+            _hardwareAccelerationCheck.Text = strings.SettingsHardwareAccelerationCheckbox;
+            _hardwareAccelerationHintLabel.Text = strings.SettingsHardwareAccelerationHint;
+            _openDevToolsBtn.Text = strings.SettingsOpenDevToolsButton;
+
+            _saveBtn.Text = strings.SettingsSaveButton;
+            _cancelBtn.Text = strings.SettingsCancelButton;
+        }
+
+        private void HandleLanguageComboSelectionChanged(object sender, EventArgs e)
+        {
+            if (_suppressLanguageChange)
+                return;
+
+            var previewLanguage = (AppLanguage)Math.Max(0, _languageCombo.SelectedIndex);
+            ApplyLocalizedStrings(previewLanguage);
+        }
+
+        private void HandleOpenDevToolsClicked(object sender, EventArgs e)
+        {
+            _onOpenDevTools?.Invoke();
+        }
+
+        private void HandleSaveClicked(object sender, EventArgs e)
+        {
+            HardwareAccelerationChanged = (_settings.HardwareAccelerationEnabled != _hardwareAccelerationCheck.Checked);
+
+            _settings.Language = (AppLanguage)Math.Max(0, _languageCombo.SelectedIndex);
+            _settings.AutoOpenOnMarkdownFiles = _autoOpenMarkdownCheck.Checked;
+            _settings.SyncScrollEnabled = _syncScrollCheck.Checked;
+            _settings.HudVisible = _showHudCheck.Checked;
+            _settings.HardwareAccelerationEnabled = _hardwareAccelerationCheck.Checked;
+
+            DialogResult = DialogResult.OK;
+        }
+    }
+}

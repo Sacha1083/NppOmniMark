@@ -97,6 +97,7 @@
     <ItemGroup>
         <Compile Include="Core\Abstractions\IEditorGateway.cs"/>
         <Compile Include="Core\Abstractions\IPreviewRenderer.cs"/>
+        <Compile Include="Core\Configuration\Localization.cs"/>
         <Compile Include="Core\Configuration\PluginSettings.cs"/>
         <Compile Include="Core\Diagnostics\PluginLog.cs"/>
         <Compile Include="Core\Models\DocumentMetadata.cs"/>
@@ -118,8 +119,10 @@
         <Compile Include="PluginInfrastructure\Win32.cs"/>
         <Compile Include="PluginInfrastructure\DllExport\DllExportAttribute.cs"/>
         <Compile Include="Properties\AssemblyInfo.cs"/>
+        <Compile Include="UI\AboutDialog.cs"/>
         <Compile Include="UI\PdfExportOptionsDialog.cs"/>
         <Compile Include="UI\PreviewDockingForm.cs"/>
+        <Compile Include="UI\SettingsDialog.cs"/>
         <Compile Include="Main.cs"/>
     </ItemGroup>
     <ItemGroup>

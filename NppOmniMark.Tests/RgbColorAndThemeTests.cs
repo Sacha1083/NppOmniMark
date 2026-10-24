@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using NppOmniMark.Core.Configuration;
 using NppOmniMark.Core.Models;
@@ -65,6 +66,16 @@ namespace NppOmniMark.Tests
             {
                 var defaultSettings = new PluginSettings();
                 TestAssert.AreEqual(true, defaultSettings.HardwareAccelerationEnabled, "HardwareAccelerationEnabled defaults to true");
+                TestAssert.AreEqual(AppLanguage.Auto, defaultSettings.Language, "Language defaults to Auto");
+
+                // Verify automatic and explicit language resolution
+                TestAssert.AreEqual(true, Localization.IsSpanish(AppLanguage.Auto, new CultureInfo("es-ES")), "Auto with es-ES resolves to Spanish");
+                TestAssert.AreEqual(false, Localization.IsSpanish(AppLanguage.Auto, new CultureInfo("en-US")), "Auto with en-US resolves to English");
+                TestAssert.AreEqual(false, Localization.IsSpanish(AppLanguage.Auto, new CultureInfo("fr-FR")), "Auto with fr-FR falls back to English");
+                TestAssert.AreEqual(true, Localization.IsSpanish(AppLanguage.Spanish, new CultureInfo("en-US")), "Explicit Spanish overrides en-US");
+                TestAssert.AreEqual(false, Localization.IsSpanish(AppLanguage.English, new CultureInfo("es-ES")), "Explicit English overrides es-ES");
+                TestAssert.AreEqual("es", Localization.Get(AppLanguage.Spanish).LanguageCode, "Spanish LanguageCode");
+                TestAssert.AreEqual("en", Localization.Get(AppLanguage.English).LanguageCode, "English LanguageCode");
 
                 var settings = new PluginSettings
                 {
@@ -72,6 +83,7 @@ namespace NppOmniMark.Tests
                     HudVisible = false,
                     AutoOpenOnMarkdownFiles = true,
                     HardwareAccelerationEnabled = false,
+                    Language = AppLanguage.English,
                     ZoomFactor = 1.35,
                     PdfPageSize = PdfPageSize.A4,
                     PdfOrientation = PdfPageOrientation.Landscape,
@@ -94,6 +106,7 @@ namespace NppOmniMark.Tests
                 TestAssert.AreEqual(false, loaded.HudVisible, "HudVisible");
                 TestAssert.AreEqual(true, loaded.AutoOpenOnMarkdownFiles, "AutoOpenOnMarkdownFiles");
                 TestAssert.AreEqual(false, loaded.HardwareAccelerationEnabled, "HardwareAccelerationEnabled");
+                TestAssert.AreEqual(AppLanguage.English, loaded.Language, "Language");
                 TestAssert.AreApproximatelyEqual(1.35, loaded.ZoomFactor, 0.0001, "ZoomFactor");
                 TestAssert.AreEqual(PdfPageSize.A4, loaded.PdfPageSize, "PdfPageSize");
                 TestAssert.AreEqual(PdfPageOrientation.Landscape, loaded.PdfOrientation, "PdfOrientation");

@@ -82,6 +82,11 @@ namespace NppOmniMark.Tests
             TestAssert.IsTrue(parsedHudFlag.HasVisible);
             TestAssert.AreEqual(true, parsedHudFlag.Visible);
 
+            string setLangJson = FastJsonSerializer.SerializeSetLanguage("es", sequence: 106, sentAtUnixMs: 1700000000450.0);
+            TestAssert.IsTrue(FastJsonSerializer.TryDeserialize(setLangJson, out IncomingMessage parsedSetLang));
+            TestAssert.AreEqual(IpcMessageTypes.SetLanguage, parsedSetLang.RawType);
+            TestAssert.AreEqual("es", parsedSetLang.Language);
+
             string reqExportJson = FastJsonSerializer.SerializeRequestHtmlExport(sequence: 105, sentAtUnixMs: 1700000000500.0);
             TestAssert.IsTrue(FastJsonSerializer.TryDeserialize(reqExportJson, out IncomingMessage parsedReqExport));
             TestAssert.AreEqual(IpcMessageTypes.RequestHtmlExport, parsedReqExport.RawType);

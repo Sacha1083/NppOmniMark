@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { MarkdownEngine } from '../src/parser/markdownEngine';
 import { clearKatexCache, getKatexCacheStats } from '../src/parser/katexPlugin';
+import { resolveUiLanguage, setUiLanguage } from '../src/i18n/strings';
 
 describe('MarkdownEngine AST Pipeline (Line Maps, KaTeX, Workspace Assets, GFM)', () => {
     let engine: MarkdownEngine;
 
     beforeEach(() => {
         clearKatexCache();
+        setUiLanguage('en');
         engine = new MarkdownEngine();
     });
 
@@ -127,6 +129,31 @@ describe('MarkdownEngine AST Pipeline (Line Maps, KaTeX, Workspace Assets, GFM)'
             expect(images[2].getAttribute('src')).toBe('https://example.com/logo.png');
             expect(images[3].getAttribute('src')).toBe('data:image/png;base64,iVBORw0KGgo=');
             expect(images[4].getAttribute('src')).toBe('https://npp-workspace.local/local/pic.jpg');
+        });
+    });
+
+    describe('i18n (Spanish & English UI Localization)', () => {
+        it('resolves language codes and localizes code block copy buttons between English and Spanish', () => {
+            expect(resolveUiLanguage('es-ES')).toBe('es');
+            expect(resolveUiLanguage('es')).toBe('es');
+            expect(resolveUiLanguage('en-US')).toBe('en');
+            expect(resolveUiLanguage('fr-FR')).toBe('en');
+
+            setUiLanguage('es');
+            const esHtml = engine.render('```ts\nconst x = 1;\n```');
+            const esContainer = document.createElement('div');
+            esContainer.innerHTML = esHtml;
+            const esCopyBtn = esContainer.querySelector('.code-copy-btn');
+            expect(esCopyBtn?.textContent).toBe('Copiar');
+            expect(esCopyBtn?.getAttribute('title')).toBe('Copiar código al portapapeles');
+
+            setUiLanguage('en');
+            const enHtml = engine.render('```ts\nconst x = 1;\n```');
+            const enContainer = document.createElement('div');
+            enContainer.innerHTML = enHtml;
+            const enCopyBtn = enContainer.querySelector('.code-copy-btn');
+            expect(enCopyBtn?.textContent).toBe('Copy');
+            expect(enCopyBtn?.getAttribute('title')).toBe('Copy code to clipboard');
         });
     });
 });

@@ -47,6 +47,9 @@ namespace NppOmniMark.Core.Models
         /// <summary>Host → preview: set the diagnostic HUD bar expanded/collapsed state.</summary>
         public const string SetHudVisible = "SET_HUD_VISIBLE";
 
+        /// <summary>Host → preview: set the UI display language (<c>"es"</c> or <c>"en"</c>).</summary>
+        public const string SetLanguage = "SET_LANGUAGE";
+
         /// <summary>Preview → host: user scrolled the preview; editor should follow.</summary>
         public const string PreviewScrolled = "PREVIEW_SCROLLED";
 
@@ -225,6 +228,9 @@ namespace NppOmniMark.Core.Models
         /// <summary>True when <see cref="Visible"/> was present in the message.</summary>
         public bool HasVisible;
 
+        /// <summary>Language code (<c>"es"</c> or <c>"en"</c>) captured when deserializing <see cref="IpcMessageTypes.SetLanguage"/>.</summary>
+        public string Language;
+
         /// <summary>Markdown text captured when deserializing a <see cref="IpcMessageTypes.RenderMarkdown"/> envelope.</summary>
         public string Markdown;
 
@@ -400,6 +406,17 @@ namespace NppOmniMark.Core.Models
             StringBuilder sb = AcquireBuilder(160);
             WriteEnvelopeStart(sb, IpcMessageTypes.SetHudVisible, sequence, sentAtUnixMs);
             sb.Append("\"visible\":").Append(visible ? "true" : "false");
+            sb.Append("}}");
+            return ToStringAndRelease(sb);
+        }
+
+        /// <summary>Serializes a <see cref="IpcMessageTypes.SetLanguage"/> envelope.</summary>
+        public static string SerializeSetLanguage(string language, long sequence, double sentAtUnixMs)
+        {
+            StringBuilder sb = AcquireBuilder(160);
+            WriteEnvelopeStart(sb, IpcMessageTypes.SetLanguage, sequence, sentAtUnixMs);
+            sb.Append("\"language\":");
+            AppendJsonString(sb, string.IsNullOrEmpty(language) ? "en" : language);
             sb.Append("}}");
             return ToStringAndRelease(sb);
         }
@@ -692,6 +709,10 @@ namespace NppOmniMark.Core.Models
                     {
                         message.Visible = ReadBoolean();
                         message.HasVisible = true;
+                    }
+                    else if (key == "language" && next == '"')
+                    {
+                        message.Language = ReadString();
                     }
                     else if (key == "markdown" && next == '"')
                     {

@@ -116,6 +116,12 @@ namespace NppOmniMark.Core.Configuration
         public bool HardwareAccelerationEnabled { get; set; } = true;
 
         /// <summary>
+        /// Gets or sets the UI display language preference.
+        /// Defaults to <see cref="AppLanguage.Auto"/> (automatic system UI culture detection).
+        /// </summary>
+        public AppLanguage Language { get; set; } = AppLanguage.Auto;
+
+        /// <summary>
         /// Gets or sets the WebView2 zoom factor, clamped to the range [<see cref="MinZoomFactor"/>, <see cref="MaxZoomFactor"/>].
         /// Defaults to <c>1.0</c>.
         /// </summary>
@@ -439,6 +445,7 @@ namespace NppOmniMark.Core.Configuration
             sb.Append("  \"hudVisible\": ").Append(settings.HudVisible ? "true" : "false").Append(",\n");
             sb.Append("  \"autoOpenOnMarkdownFiles\": ").Append(settings.AutoOpenOnMarkdownFiles ? "true" : "false").Append(",\n");
             sb.Append("  \"hardwareAccelerationEnabled\": ").Append(settings.HardwareAccelerationEnabled ? "true" : "false").Append(",\n");
+            sb.Append("  \"language\": \"").Append(settings.Language.ToString()).Append("\",\n");
             sb.Append("  \"zoomFactor\": ").Append(settings.ZoomFactor.ToString("0.####", CultureInfo.InvariantCulture)).Append(",\n");
             sb.Append("  \"pdfPageSize\": \"").Append(settings.PdfPageSize.ToString()).Append("\",\n");
             sb.Append("  \"pdfOrientation\": \"").Append(settings.PdfOrientation.ToString()).Append("\",\n");
@@ -480,6 +487,12 @@ namespace NppOmniMark.Core.Configuration
             if (TryExtractBoolean(json, "hardwareAccelerationEnabled", out bool hwAccel))
                 settings.HardwareAccelerationEnabled = hwAccel;
 
+            if (TryExtractString(json, "language", out string languageStr) &&
+                TryParseLanguage(languageStr, out AppLanguage parsedLanguage))
+            {
+                settings.Language = parsedLanguage;
+            }
+
             if (TryExtractDouble(json, "zoomFactor", out double zoom))
                 settings.ZoomFactor = zoom;
 
@@ -520,6 +533,35 @@ namespace NppOmniMark.Core.Configuration
                 settings.PdfPrintHeaderAndFooter = printHf;
 
             return true;
+        }
+
+        private static bool TryParseLanguage(string raw, out AppLanguage language)
+        {
+            language = AppLanguage.Auto;
+            if (string.IsNullOrWhiteSpace(raw))
+                return false;
+
+            string trimmed = raw.Trim();
+            if (Enum.TryParse(trimmed, ignoreCase: true, out AppLanguage parsedEnum) &&
+                Enum.IsDefined(typeof(AppLanguage), parsedEnum))
+            {
+                language = parsedEnum;
+                return true;
+            }
+
+            if (trimmed.StartsWith("es", StringComparison.OrdinalIgnoreCase))
+            {
+                language = AppLanguage.Spanish;
+                return true;
+            }
+
+            if (trimmed.StartsWith("en", StringComparison.OrdinalIgnoreCase))
+            {
+                language = AppLanguage.English;
+                return true;
+            }
+
+            return false;
         }
 
         private static bool TryExtractString(string json, string propertyName, out string value)

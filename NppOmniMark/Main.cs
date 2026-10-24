@@ -23,11 +23,35 @@ namespace NppOmniMark
 
         private const int CmdTogglePreview = 0;
         private const int CmdSyncScroll = 1;
-        private const int CmdAutoOpenMarkdown = 2;
-        private const int CmdHardwareAcceleration = 3;
-        private const int CmdExportPdf = 4;
-        private const int CmdExportHtml = 5;
-        private const int CmdOpenDevTools = 6;
+        private const int CmdSeparator1 = 2;
+        private const int CmdExportPdf = 3;
+        private const int CmdExportHtml = 4;
+        private const int CmdSeparator2 = 5;
+        private const int CmdSettings = 6;
+        private const int CmdAbout = 7;
+
+        private const uint MiimString = 0x00000040;
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct NativeMenuItemInfoW
+        {
+            public uint cbSize;
+            public uint fMask;
+            public uint fType;
+            public uint fState;
+            public uint wID;
+            public IntPtr hSubMenu;
+            public IntPtr hbmpChecked;
+            public IntPtr hbmpUnchecked;
+            public UIntPtr dwItemData;
+            [MarshalAs(UnmanagedType.LPWStr)]
+            public string dwTypeData;
+            public uint cch;
+            public IntPtr hbmpItem;
+        }
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool SetMenuItemInfoW(IntPtr hMenu, uint uItem, bool fByPosition, ref NativeMenuItemInfoW lpmii);
 
         private static ScintillaGateway _editorGateway;
         private static PreviewDockingForm _dockingForm;
@@ -48,60 +72,59 @@ namespace NppOmniMark
             _editorGateway = new ScintillaGateway();
             _settings = PluginSettings.Load(_editorGateway.GetPluginsConfigDirectory());
             _scrollSyncEnabled = _settings.SyncScrollEnabled;
+            LocalizedStrings strings = Localization.Get(_settings.Language);
 
-            // Command 0: Toggle Markdown Live Preview
+            // Command 0: Toggle Markdown Live Preview (Ctrl + Shift + M)
             PluginBase.SetCommand(
                 CmdTogglePreview,
-                "Toggle Markdown Live Preview",
+                strings.MenuTogglePreview,
                 TogglePreview,
-                new ShortcutKey(true, true, false, Keys.M), // Ctrl + Alt + M
+                new ShortcutKey(true, false, true, Keys.M), // Ctrl + Shift + M
                 false);
 
             // Command 1: Synchronize Scroll
             PluginBase.SetCommand(
                 CmdSyncScroll,
-                "Synchronize Scroll",
+                strings.MenuSyncScroll,
                 ToggleScrollSync,
                 new ShortcutKey(false, false, false, Keys.None),
                 _scrollSyncEnabled);
 
-            // Command 2: Auto-Open on Markdown Files
-            PluginBase.SetCommand(
-                CmdAutoOpenMarkdown,
-                "Auto-Open on Markdown Files",
-                ToggleAutoOpenMarkdown,
-                new ShortcutKey(false, false, false, Keys.None),
-                _settings.AutoOpenOnMarkdownFiles);
+            // Command 2: Separator
+            PluginBase.SetCommand(CmdSeparator1, "---", null);
 
-            // Command 3: Enable GPU Hardware Acceleration
-            PluginBase.SetCommand(
-                CmdHardwareAcceleration,
-                "Enable GPU Acceleration",
-                ToggleHardwareAcceleration,
-                new ShortcutKey(false, false, false, Keys.None),
-                _settings.HardwareAccelerationEnabled);
-
-            // Command 4: Export to PDF...
+            // Command 3: Export to PDF...
             PluginBase.SetCommand(
                 CmdExportPdf,
-                "Export to PDF...",
+                strings.MenuExportPdf,
                 ExportToPdf,
                 new ShortcutKey(false, false, false, Keys.None),
                 false);
 
-            // Command 5: Export to HTML...
+            // Command 4: Export to HTML...
             PluginBase.SetCommand(
                 CmdExportHtml,
-                "Export to HTML...",
+                strings.MenuExportHtml,
                 ExportToHtml,
                 new ShortcutKey(false, false, false, Keys.None),
                 false);
 
-            // Command 6: Open Chromium DevTools (Debug)
+            // Command 5: Separator
+            PluginBase.SetCommand(CmdSeparator2, "---", null);
+
+            // Command 6: Settings...
             PluginBase.SetCommand(
-                CmdOpenDevTools,
-                "Open DevTools (Debug)",
-                OpenDevTools,
+                CmdSettings,
+                strings.MenuSettings,
+                OpenSettingsDialog,
+                new ShortcutKey(false, false, false, Keys.None),
+                false);
+
+            // Command 7: About...
+            PluginBase.SetCommand(
+                CmdAbout,
+                strings.MenuAbout,
+                OpenAboutDialog,
                 new ShortcutKey(false, false, false, Keys.None),
                 false);
         }
@@ -264,50 +287,131 @@ namespace NppOmniMark
         }
 
         /// <summary>
-        /// Toggles automatic opening of the preview panel when switching to a Markdown buffer and persists the setting.
+        /// Opens the modal Settings dialog allowing the user to configure language, behavior, and GPU acceleration.
         /// </summary>
-        public static void ToggleAutoOpenMarkdown()
+        public static void OpenSettingsDialog()
         {
-            if (_settings == null)
-                return;
+            try
+            {
+                if (_editorGateway == null)
+                {
+                    _editorGateway = new ScintillaGateway();
+                }
 
-            _settings.AutoOpenOnMarkdownFiles = !_settings.AutoOpenOnMarkdownFiles;
-            Win32.SendMessage(
-                PluginBase.nppData._nppHandle,
-                (uint)NppMsg.NPPM_SETMENUITEMCHECK,
-                PluginBase._funcItems.Items[CmdAutoOpenMarkdown]._cmdID,
-                _settings.AutoOpenOnMarkdownFiles ? 1 : 0);
+                if (_settings == null)
+                {
+                    _settings = PluginSettings.Load(_editorGateway.GetPluginsConfigDirectory());
+                }
 
-            _settings.Save();
+                using (var dialog = new SettingsDialog(_settings, OpenDevTools))
+                {
+                    if (dialog.ShowDialog() != DialogResult.OK)
+                        return;
+
+                    _settings.Save();
+
+                    _scrollSyncEnabled = _settings.SyncScrollEnabled;
+                    if (PluginBase.nppData._nppHandle != IntPtr.Zero && PluginBase._funcItems.Items.Count > CmdSyncScroll)
+                    {
+                        Win32.SendMessage(
+                            PluginBase.nppData._nppHandle,
+                            (uint)NppMsg.NPPM_SETMENUITEMCHECK,
+                            PluginBase._funcItems.Items[CmdSyncScroll]._cmdID,
+                            _scrollSyncEnabled ? 1 : 0);
+                    }
+
+                    UpdatePluginMenuItemTexts();
+
+                    if (_dockingForm != null && !_dockingForm.IsDisposed)
+                    {
+                        _dockingForm.UpdateLocalizedUi();
+                        _dockingForm.SendHudVisibility(_settings.HudVisible);
+                        _dockingForm.SendLanguageUpdate(Localization.GetEffectiveLanguageCode(_settings.Language));
+                    }
+
+                    if (_scrollSyncEnabled && _coordinator != null)
+                    {
+                        _coordinator.HandleViewportUpdated();
+                    }
+
+                    if (dialog.HardwareAccelerationChanged)
+                    {
+                        LocalizedStrings strings = Localization.Get(_settings.Language);
+                        MessageBox.Show(
+                            strings.FormatHardwareAccelerationChangedMessage(_settings.HardwareAccelerationEnabled),
+                            PluginName,
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Information);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                PluginLog.Error("Main.OpenSettingsDialog", ex);
+            }
         }
 
         /// <summary>
-        /// Toggles GPU hardware acceleration for the WebView2 runtime (<c>--disable-gpu</c>) and persists the setting.
+        /// Opens the modal About dialog for NppOmniMark.
         /// </summary>
-        public static void ToggleHardwareAcceleration()
+        public static void OpenAboutDialog()
         {
-            if (_settings == null)
+            try
+            {
+                using (var dialog = new AboutDialog(_settings))
+                {
+                    dialog.ShowDialog();
+                }
+            }
+            catch (Exception ex)
+            {
+                PluginLog.Error("Main.OpenAboutDialog", ex);
+            }
+        }
+
+        private static void UpdatePluginMenuItemTexts()
+        {
+            try
+            {
+                IntPtr nppHandle = PluginBase.nppData._nppHandle;
+                if (nppHandle == IntPtr.Zero || _settings == null)
+                    return;
+
+                IntPtr mainMenu = Win32.GetMenu(nppHandle);
+                if (mainMenu == IntPtr.Zero)
+                    return;
+
+                LocalizedStrings strings = Localization.Get(_settings.Language);
+                SetPluginMenuCommandText(mainMenu, CmdTogglePreview, strings.MenuTogglePreview + "\tCtrl+Shift+M");
+                SetPluginMenuCommandText(mainMenu, CmdSyncScroll, strings.MenuSyncScroll);
+                SetPluginMenuCommandText(mainMenu, CmdExportPdf, strings.MenuExportPdf);
+                SetPluginMenuCommandText(mainMenu, CmdExportHtml, strings.MenuExportHtml);
+                SetPluginMenuCommandText(mainMenu, CmdSettings, strings.MenuSettings);
+                SetPluginMenuCommandText(mainMenu, CmdAbout, strings.MenuAbout);
+            }
+            catch (Exception ex)
+            {
+                PluginLog.Warn("Main.UpdatePluginMenuItemTexts: " + ex.Message);
+            }
+        }
+
+        private static void SetPluginMenuCommandText(IntPtr hMenu, int commandIndex, string text)
+        {
+            if (commandIndex < 0 || commandIndex >= PluginBase._funcItems.Items.Count)
                 return;
 
-            _settings.HardwareAccelerationEnabled = !_settings.HardwareAccelerationEnabled;
-            Win32.SendMessage(
-                PluginBase.nppData._nppHandle,
-                (uint)NppMsg.NPPM_SETMENUITEMCHECK,
-                PluginBase._funcItems.Items[CmdHardwareAcceleration]._cmdID,
-                _settings.HardwareAccelerationEnabled ? 1 : 0);
+            int cmdId = PluginBase._funcItems.Items[commandIndex]._cmdID;
+            if (cmdId <= 0)
+                return;
 
-            _settings.Save();
-
-            if (_dockingForm != null && !_dockingForm.IsDisposed)
+            var mii = new NativeMenuItemInfoW
             {
-                string stateText = _settings.HardwareAccelerationEnabled ? "activado" : "desactivado";
-                MessageBox.Show(
-                    "La aceleración por hardware (GPU) se ha " + stateText + ".\r\n\r\n" +
-                    "El cambio se aplicará la próxima vez que inicies Notepad++.",
-                    PluginName,
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Information);
-            }
+                cbSize = (uint)Marshal.SizeOf(typeof(NativeMenuItemInfoW)),
+                fMask = MiimString,
+                dwTypeData = text
+            };
+
+            SetMenuItemInfoW(hMenu, (uint)cmdId, false, ref mii);
         }
 
         /// <summary>
@@ -428,6 +532,7 @@ namespace NppOmniMark
                 {
                     _dockingForm.SetZoomFactor(_settings.ZoomFactor);
                     _dockingForm.SendHudVisibility(_settings.HudVisible);
+                    _dockingForm.SendLanguageUpdate(Localization.GetEffectiveLanguageCode(_settings.Language));
                 }
             };
 

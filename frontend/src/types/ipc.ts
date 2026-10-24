@@ -8,7 +8,8 @@ export type OutgoingFromHostType =
   | 'SYNC_SCROLL'
   | 'APPLY_THEME'
   | 'REQUEST_HTML_EXPORT'
-  | 'SET_HUD_VISIBLE';
+  | 'SET_HUD_VISIBLE'
+  | 'SET_LANGUAGE';
 
 export type IncomingToHostType =
   | 'WEBVIEW_READY'
@@ -75,6 +76,13 @@ export interface SetHudVisiblePayload {
 }
 
 /**
+ * Payload of SET_LANGUAGE messages.
+ */
+export interface SetLanguagePayload {
+  language: string;
+}
+
+/**
  * Discriminated union of all messages sent from C# host to WebView2.
  */
 export type HostToWebViewMessage =
@@ -82,7 +90,8 @@ export type HostToWebViewMessage =
   | (HostIpcEnvelope<SyncScrollPayload> & { type: 'SYNC_SCROLL' })
   | (HostIpcEnvelope<ApplyThemePayload> & { type: 'APPLY_THEME' })
   | (HostIpcEnvelope<Record<string, never>> & { type: 'REQUEST_HTML_EXPORT' })
-  | (HostIpcEnvelope<SetHudVisiblePayload> & { type: 'SET_HUD_VISIBLE' });
+  | (HostIpcEnvelope<SetHudVisiblePayload> & { type: 'SET_HUD_VISIBLE' })
+  | (HostIpcEnvelope<SetLanguagePayload> & { type: 'SET_LANGUAGE' });
 
 /**
  * Messages sent from WebView2 back to the C# host (parsed by FastJsonSerializer.TryDeserialize).

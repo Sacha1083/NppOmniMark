@@ -15,6 +15,7 @@ import {
 } from './parser/mermaidManager';
 import { reconcilePreviewDom } from './dom/reconciler';
 import { ScrollSyncController } from './dom/scrollSync';
+import { getUiStrings, setUiLanguage } from './i18n/strings';
 import { ThemeManager } from './theme/themeManager';
 
 /**
@@ -22,7 +23,7 @@ import { ThemeManager } from './theme/themeManager';
  */
 function extractFileName(filePath: string): string {
     if (!filePath) {
-        return 'Untitled';
+        return getUiStrings().untitled;
     }
     const normalized = filePath.replace(/\\/g, '/');
     const lastSlash = normalized.lastIndexOf('/');
@@ -39,6 +40,10 @@ class PreviewApplication {
 
     private readonly hudBar: HTMLElement;
     private readonly hudFile: HTMLElement;
+    private readonly hudLabelLines: HTMLElement | null;
+    private readonly hudLabelLn: HTMLElement | null;
+    private readonly hudLabelRender: HTMLElement | null;
+    private readonly hudLabelTheme: HTMLElement | null;
     private readonly hudLines: HTMLElement;
     private readonly hudCaret: HTMLElement;
     private readonly hudRenderMs: HTMLElement;
@@ -59,6 +64,10 @@ class PreviewApplication {
     public constructor() {
         this.hudBar = this.requireElement<HTMLElement>('diagnostic-hud');
         this.hudFile = this.requireElement<HTMLElement>('hud-file');
+        this.hudLabelLines = document.getElementById('hud-label-lines');
+        this.hudLabelLn = document.getElementById('hud-label-ln');
+        this.hudLabelRender = document.getElementById('hud-label-render');
+        this.hudLabelTheme = document.getElementById('hud-label-theme');
         this.hudLines = this.requireElement<HTMLElement>('hud-lines');
         this.hudCaret = this.requireElement<HTMLElement>('hud-caret');
         this.hudRenderMs = this.requireElement<HTMLElement>('hud-render-ms');
@@ -89,6 +98,7 @@ class PreviewApplication {
             }
         });
 
+        this.applyLanguage(typeof navigator !== 'undefined' ? navigator.language : 'en');
         this.bindUiEvents();
         this.bindHostIpcListener();
 
@@ -115,7 +125,8 @@ class PreviewApplication {
 
         this.hudToggleBtn.addEventListener('click', () => {
             const collapsed = this.hudBar.classList.toggle('hud-collapsed');
-            this.hudToggleBtn.textContent = collapsed ? 'Stats' : 'Hide';
+            const t = getUiStrings();
+            this.hudToggleBtn.textContent = collapsed ? t.showHud : t.hideHud;
             postHostMessage({
                 type: 'HUD_VISIBILITY_CHANGED',
                 visible: !collapsed
@@ -156,10 +167,10 @@ class PreviewApplication {
                 this.fallbackCopyText(codeText);
             }
 
-            button.textContent = 'Copied!';
+            button.textContent = getUiStrings().copiedCode;
             button.classList.add('copied');
             window.setTimeout(() => {
-                button.textContent = 'Copy';
+                button.textContent = getUiStrings().copyCode;
                 button.classList.remove('copied');
             }, 1500);
         } catch {
@@ -256,7 +267,8 @@ class PreviewApplication {
                 case 'APPLY_THEME':
                     if (message.payload) {
                         this.themeManager.applyTheme(message.payload);
-                        this.hudTheme.textContent = message.payload.isDark ? 'Dark' : 'Light';
+                        const t = getUiStrings();
+                        this.hudTheme.textContent = message.payload.isDark ? t.themeDark : t.themeLight;
                     }
                     break;
 
@@ -268,11 +280,60 @@ class PreviewApplication {
                     if (message.payload) {
                         const visible = Boolean(message.payload.visible);
                         this.hudBar.classList.toggle('hud-collapsed', !visible);
-                        this.hudToggleBtn.textContent = visible ? 'Hide' : 'Stats';
+                        const t = getUiStrings();
+                        this.hudToggleBtn.textContent = visible ? t.hideHud : t.showHud;
+                    }
+                    break;
+
+                case 'SET_LANGUAGE':
+                    if (message.payload && message.payload.language) {
+                        this.applyLanguage(message.payload.language);
                     }
                     break;
             }
         });
+    }
+
+    private applyLanguage(rawLanguage: string): void {
+        const t = setUiLanguage(rawLanguage);
+        document.documentElement.setAttribute('lang', t.language);
+
+        if (this.hudLabelLines) {
+            this.hudLabelLines.textContent = t.linesLabel;
+        }
+        if (this.hudLabelLn) {
+            this.hudLabelLn.textContent = t.lnLabel;
+        }
+        if (this.hudLabelRender) {
+            this.hudLabelRender.textContent = t.renderLabel;
+        }
+        if (this.hudLabelTheme) {
+            this.hudLabelTheme.textContent = t.themeLabel;
+        }
+
+        this.hudTheme.textContent = this.themeManager.isDark ? t.themeDark : t.themeLight;
+        const collapsed = this.hudBar.classList.contains('hud-collapsed');
+        this.hudToggleBtn.textContent = collapsed ? t.showHud : t.hideHud;
+        this.hudToggleBtn.title = t.toggleHudTitle;
+        this.hudExportPdfBtn.title = t.exportPdfTitle;
+        this.hudExportHtmlBtn.title = t.exportHtmlTitle;
+        this.truncationAlert.textContent = t.truncationBanner;
+
+        if (this.lastRenderPayload === null) {
+            this.hudFile.textContent = t.ready;
+        } else if (!this.lastRenderPayload.filePath) {
+            this.hudFile.textContent = t.untitled;
+            this.hudFile.title = t.untitled;
+        }
+
+        const copyButtons = this.previewContent.querySelectorAll<HTMLButtonElement>('.code-copy-btn');
+        for (let i = 0; i < copyButtons.length; i++) {
+            const btn = copyButtons[i];
+            if (!btn.classList.contains('copied')) {
+                btn.textContent = t.copyCode;
+            }
+            btn.title = t.copyCodeTitle;
+        }
     }
 
     private emitStandaloneHtmlExport(): void {
@@ -399,7 +460,7 @@ class PreviewApplication {
         // Update HUD telemetry
         const fileName = extractFileName(payload.filePath);
         this.hudFile.textContent = fileName;
-        this.hudFile.title = payload.filePath || 'Untitled';
+        this.hudFile.title = payload.filePath || getUiStrings().untitled;
         this.hudLines.textContent = String(payload.totalLines);
         this.hudCaret.textContent = String(payload.caretLine + 1);
         this.hudRenderMs.textContent = `${elapsedMs.toFixed(1)} ms`;

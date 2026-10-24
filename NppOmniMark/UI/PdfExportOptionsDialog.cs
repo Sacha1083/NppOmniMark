@@ -37,8 +37,9 @@ namespace NppOmniMark.UI
         public PdfExportOptionsDialog(PluginSettings settings)
         {
             _settings = settings ?? throw new ArgumentNullException(nameof(settings));
+            LocalizedStrings strings = Localization.Get(_settings.Language);
 
-            Text = "Exportar a PDF — Formato y Márgenes";
+            Text = strings.PdfDialogTitle;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
@@ -46,7 +47,7 @@ namespace NppOmniMark.UI
             StartPosition = FormStartPosition.CenterParent;
             AutoScaleMode = AutoScaleMode.Font;
             Font = new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point);
-            ClientSize = new Size(440, 390);
+            ClientSize = new Size(440, 440);
 
             var rootLayout = new TableLayoutPanel
             {
@@ -64,7 +65,7 @@ namespace NppOmniMark.UI
             // 1. Page Format & Orientation Group
             var pageGroup = new GroupBox
             {
-                Text = "Formato de página",
+                Text = strings.PdfPageFormatGroup,
                 Dock = DockStyle.Top,
                 AutoSize = true,
                 Padding = new Padding(10, 8, 10, 10),
@@ -81,7 +82,7 @@ namespace NppOmniMark.UI
             pageGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130F));
             pageGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
 
-            pageGrid.Controls.Add(CreateFieldLabel("Tamaño de papel:"), 0, 0);
+            pageGrid.Controls.Add(CreateFieldLabel(strings.PdfPaperSizeLabel), 0, 0);
             _pageSizeCombo = new ComboBox
             {
                 DropDownStyle = ComboBoxStyle.DropDownList,
@@ -90,15 +91,15 @@ namespace NppOmniMark.UI
             };
             _pageSizeCombo.Items.AddRange(new object[]
             {
-                "A4 (210 × 297 mm) — Recomendado",
-                "Carta / Letter (215.9 × 279.4 mm)",
-                "Oficio / Legal (215.9 × 355.6 mm)",
-                "A3 (297 × 420 mm)",
-                "A5 (148 × 210 mm)"
+                strings.PdfPaperSizeA4,
+                strings.PdfPaperSizeLetter,
+                strings.PdfPaperSizeLegal,
+                strings.PdfPaperSizeA3,
+                strings.PdfPaperSizeA5
             });
             pageGrid.Controls.Add(_pageSizeCombo, 1, 0);
 
-            pageGrid.Controls.Add(CreateFieldLabel("Orientación:"), 0, 1);
+            pageGrid.Controls.Add(CreateFieldLabel(strings.PdfOrientationLabel), 0, 1);
             _orientationCombo = new ComboBox
             {
                 DropDownStyle = ComboBoxStyle.DropDownList,
@@ -107,8 +108,8 @@ namespace NppOmniMark.UI
             };
             _orientationCombo.Items.AddRange(new object[]
             {
-                "Vertical (Portrait)",
-                "Horizontal (Landscape)"
+                strings.PdfOrientationPortrait,
+                strings.PdfOrientationLandscape
             });
             pageGrid.Controls.Add(_orientationCombo, 1, 1);
             pageGroup.Controls.Add(pageGrid);
@@ -117,7 +118,7 @@ namespace NppOmniMark.UI
             // 2. Margins Group
             var marginsGroup = new GroupBox
             {
-                Text = "Márgenes del documento",
+                Text = strings.PdfMarginsGroup,
                 Dock = DockStyle.Top,
                 AutoSize = true,
                 Padding = new Padding(10, 8, 10, 10),
@@ -134,7 +135,7 @@ namespace NppOmniMark.UI
             marginsOuterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130F));
             marginsOuterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
 
-            marginsOuterLayout.Controls.Add(CreateFieldLabel("Tipo de margen:"), 0, 0);
+            marginsOuterLayout.Controls.Add(CreateFieldLabel(strings.PdfMarginPresetLabel), 0, 0);
             _marginPresetCombo = new ComboBox
             {
                 DropDownStyle = ComboBoxStyle.DropDownList,
@@ -143,11 +144,11 @@ namespace NppOmniMark.UI
             };
             _marginPresetCombo.Items.AddRange(new object[]
             {
-                "Estándar (10 mm)",
-                "Estrecho (5 mm)",
-                "Amplio (20 mm)",
-                "Sin márgenes (0 mm)",
-                "Personalizado (mm)..."
+                strings.PdfMarginStandard,
+                strings.PdfMarginNarrow,
+                strings.PdfMarginWide,
+                strings.PdfMarginNone,
+                strings.PdfMarginCustom
             });
             _marginPresetCombo.SelectedIndexChanged += HandleMarginPresetChanged;
             marginsOuterLayout.Controls.Add(_marginPresetCombo, 1, 0);
@@ -170,14 +171,14 @@ namespace NppOmniMark.UI
             _marginLeftInput = CreateMarginNumericInput();
             _marginRightInput = CreateMarginNumericInput();
 
-            customMarginsGrid.Controls.Add(CreateFieldLabel("Superior (mm):"), 0, 0);
+            customMarginsGrid.Controls.Add(CreateFieldLabel(strings.PdfMarginTopLabel), 0, 0);
             customMarginsGrid.Controls.Add(_marginTopInput, 1, 0);
-            customMarginsGrid.Controls.Add(CreateFieldLabel("Inferior (mm):"), 2, 0);
+            customMarginsGrid.Controls.Add(CreateFieldLabel(strings.PdfMarginBottomLabel), 2, 0);
             customMarginsGrid.Controls.Add(_marginBottomInput, 3, 0);
 
-            customMarginsGrid.Controls.Add(CreateFieldLabel("Izquierdo (mm):"), 0, 1);
+            customMarginsGrid.Controls.Add(CreateFieldLabel(strings.PdfMarginLeftLabel), 0, 1);
             customMarginsGrid.Controls.Add(_marginLeftInput, 1, 1);
-            customMarginsGrid.Controls.Add(CreateFieldLabel("Derecho (mm):"), 2, 1);
+            customMarginsGrid.Controls.Add(CreateFieldLabel(strings.PdfMarginRightLabel), 2, 1);
             customMarginsGrid.Controls.Add(_marginRightInput, 3, 1);
 
             marginsOuterLayout.SetColumnSpan(customMarginsGrid, 2);
@@ -188,7 +189,7 @@ namespace NppOmniMark.UI
             // 3. Appearance & Options Group
             var optionsGroup = new GroupBox
             {
-                Text = "Opciones de apariencia",
+                Text = strings.PdfAppearanceGroup,
                 Dock = DockStyle.Top,
                 AutoSize = true,
                 Padding = new Padding(12, 8, 10, 8),
@@ -205,14 +206,14 @@ namespace NppOmniMark.UI
 
             _printBackgroundsCheck = new CheckBox
             {
-                Text = "Imprimir colores y fondos (bloques de código, tablas y citas)",
+                Text = strings.PdfPrintBackgroundsCheckbox,
                 AutoSize = true,
                 Margin = new Padding(0, 2, 0, 4)
             };
 
             _printHeaderFooterCheck = new CheckBox
             {
-                Text = "Incluir cabecera y pie de página (fecha, título y numeración)",
+                Text = strings.PdfPrintHeaderFooterCheckbox,
                 AutoSize = true,
                 Margin = new Padding(0, 2, 0, 2)
             };
@@ -237,7 +238,7 @@ namespace NppOmniMark.UI
 
             var previewBtn = new Button
             {
-                Text = "Vista previa de impresión...",
+                Text = strings.PdfBrowserPrintPreviewButton,
                 AutoSize = true,
                 Padding = new Padding(6, 2, 6, 2),
                 Anchor = AnchorStyles.Left | AnchorStyles.Bottom,
@@ -247,7 +248,7 @@ namespace NppOmniMark.UI
 
             var exportBtn = new Button
             {
-                Text = "Guardar PDF...",
+                Text = strings.PdfSaveButton,
                 DialogResult = DialogResult.OK,
                 AutoSize = true,
                 Padding = new Padding(10, 2, 10, 2),
@@ -258,7 +259,7 @@ namespace NppOmniMark.UI
 
             var cancelBtn = new Button
             {
-                Text = "Cancelar",
+                Text = strings.PdfCancelButton,
                 DialogResult = DialogResult.Cancel,
                 AutoSize = true,
                 Padding = new Padding(8, 2, 8, 2),

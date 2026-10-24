@@ -25,6 +25,7 @@ import ini from 'highlight.js/lib/languages/ini';
 import plaintext from 'highlight.js/lib/languages/plaintext';
 
 import { cyrb53 } from '../utils/hash';
+import { getUiStrings } from '../i18n/strings';
 import { lineMapPlugin } from './lineMapPlugin';
 import { workspaceAssetPlugin, type MarkdownRenderEnv } from './workspaceAssetPlugin';
 import { katexPlugin, renderKatexExpression } from './katexPlugin';
@@ -224,13 +225,14 @@ function renderCodeFenceBlock(
 
   const lineStart = lineMap ? lineMap[0] : 0;
   const lineEnd = lineMap ? Math.max(lineStart + 1, lineMap[1]) : 1;
+  const t = getUiStrings();
 
   return (
     `<div class="code-block-wrapper" data-render-hash="${hash}" ` +
     `data-line-start="${lineStart}" data-line-end="${lineEnd}">` +
     `<div class="code-block-header">` +
     `<span class="code-lang-label">${escapeHtml(displayLang)}</span>` +
-    `<button type="button" class="code-copy-btn copy-code-btn" title="Copy code to clipboard">Copy</button>` +
+    `<button type="button" class="code-copy-btn copy-code-btn" title="${escapeHtml(t.copyCodeTitle)}">${escapeHtml(t.copyCode)}</button>` +
     `</div>` +
     `<pre class="hljs"><code class="language-${escapeHtml(validLang || 'plaintext')}">${highlightedHtml}</code></pre>` +
     `</div>`
