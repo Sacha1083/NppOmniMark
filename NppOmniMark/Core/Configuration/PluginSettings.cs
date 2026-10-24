@@ -561,6 +561,70 @@ namespace NppOmniMark.Core.Configuration
                 return true;
             }
 
+            if (trimmed.StartsWith("va", StringComparison.OrdinalIgnoreCase) ||
+                trimmed.IndexOf("valenc", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                language = AppLanguage.Valencian;
+                return true;
+            }
+
+            if (trimmed.StartsWith("fr", StringComparison.OrdinalIgnoreCase))
+            {
+                language = AppLanguage.French;
+                return true;
+            }
+
+            if (trimmed.StartsWith("de", StringComparison.OrdinalIgnoreCase))
+            {
+                language = AppLanguage.German;
+                return true;
+            }
+
+            if (trimmed.StartsWith("ca", StringComparison.OrdinalIgnoreCase))
+            {
+                language = AppLanguage.Catalan;
+                return true;
+            }
+
+            if (trimmed.StartsWith("it", StringComparison.OrdinalIgnoreCase))
+            {
+                language = AppLanguage.Italian;
+                return true;
+            }
+
+            if (trimmed.StartsWith("pt", StringComparison.OrdinalIgnoreCase))
+            {
+                language = AppLanguage.Portuguese;
+                return true;
+            }
+
+            if (trimmed.StartsWith("zh", StringComparison.OrdinalIgnoreCase) ||
+                trimmed.StartsWith("cn", StringComparison.OrdinalIgnoreCase))
+            {
+                language = AppLanguage.SimplifiedChinese;
+                return true;
+            }
+
+            if (trimmed.StartsWith("ru", StringComparison.OrdinalIgnoreCase))
+            {
+                language = AppLanguage.Russian;
+                return true;
+            }
+
+            if (trimmed.StartsWith("ja", StringComparison.OrdinalIgnoreCase) ||
+                trimmed.StartsWith("jp", StringComparison.OrdinalIgnoreCase))
+            {
+                language = AppLanguage.Japanese;
+                return true;
+            }
+
+            if (trimmed.StartsWith("ko", StringComparison.OrdinalIgnoreCase) ||
+                trimmed.StartsWith("kr", StringComparison.OrdinalIgnoreCase))
+            {
+                language = AppLanguage.Korean;
+                return true;
+            }
+
             return false;
         }
 

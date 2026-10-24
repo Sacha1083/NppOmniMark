@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Drawing;
 using System.Reflection;
 using System.Windows.Forms;
@@ -7,10 +8,12 @@ using NppOmniMark.Core.Configuration;
 namespace NppOmniMark.UI
 {
     /// <summary>
-    /// Modal "About" dialog displaying version, architecture, and feature summary for NppOmniMark.
+    /// Modal "About" dialog displaying version, architecture, repository link, and feature summary for NppOmniMark.
     /// </summary>
     public sealed class AboutDialog : Form
     {
+        private const string RepositoryUrl = "https://github.com/Sacha1083/NppOmniMark";
+
         /// <summary>
         /// Initializes a new instance of <see cref="AboutDialog"/>.
         /// </summary>
@@ -27,19 +30,20 @@ namespace NppOmniMark.UI
             StartPosition = FormStartPosition.CenterParent;
             AutoScaleMode = AutoScaleMode.Font;
             Font = new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point);
-            ClientSize = new Size(440, 260);
+            ClientSize = new Size(460, 285);
 
             var rootLayout = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
                 Padding = new Padding(18),
                 ColumnCount = 1,
-                RowCount = 4,
+                RowCount = 5,
                 AutoSize = false
             };
             rootLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             rootLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             rootLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            rootLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             rootLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
             string version = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.0.0";
@@ -59,7 +63,7 @@ namespace NppOmniMark.UI
                 Font = new Font("Segoe UI", 9.5F, FontStyle.Bold, GraphicsUnit.Point),
                 ForeColor = Color.FromArgb(9, 105, 218),
                 AutoSize = true,
-                Margin = new Padding(0, 0, 0, 12)
+                Margin = new Padding(0, 0, 0, 10)
             };
 
             var descriptionLabel = new Label
@@ -67,8 +71,51 @@ namespace NppOmniMark.UI
                 Text = strings.AboutDescription,
                 Dock = DockStyle.Fill,
                 AutoSize = false,
-                Margin = new Padding(0, 0, 0, 12)
+                Margin = new Padding(0, 0, 0, 10)
             };
+
+            var githubPanel = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                AutoSize = true,
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = false,
+                Margin = new Padding(0, 0, 0, 14)
+            };
+
+            var githubPrefix = new Label
+            {
+                Text = "GitHub: ",
+                Font = new Font("Segoe UI", 9F, FontStyle.Bold, GraphicsUnit.Point),
+                AutoSize = true,
+                Margin = new Padding(0, 1, 0, 0)
+            };
+
+            var githubLink = new LinkLabel
+            {
+                Text = RepositoryUrl,
+                Font = new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point),
+                AutoSize = true,
+                Margin = new Padding(0, 1, 0, 0),
+                LinkColor = Color.FromArgb(9, 105, 218)
+            };
+            githubLink.LinkClicked += (s, e) =>
+            {
+                try
+                {
+                    Process.Start(new ProcessStartInfo(RepositoryUrl)
+                    {
+                        UseShellExecute = true
+                    });
+                }
+                catch
+                {
+                    // Ignore if unable to launch the default browser
+                }
+            };
+
+            githubPanel.Controls.Add(githubPrefix);
+            githubPanel.Controls.Add(githubLink);
 
             var closeBtn = new Button
             {
@@ -84,7 +131,8 @@ namespace NppOmniMark.UI
             rootLayout.Controls.Add(titleLabel, 0, 0);
             rootLayout.Controls.Add(subtitleLabel, 0, 1);
             rootLayout.Controls.Add(descriptionLabel, 0, 2);
-            rootLayout.Controls.Add(closeBtn, 0, 3);
+            rootLayout.Controls.Add(githubPanel, 0, 3);
+            rootLayout.Controls.Add(closeBtn, 0, 4);
 
             Controls.Add(rootLayout);
 

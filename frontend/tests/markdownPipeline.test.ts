@@ -132,12 +132,22 @@ describe('MarkdownEngine AST Pipeline (Line Maps, KaTeX, Workspace Assets, GFM)'
         });
     });
 
-    describe('i18n (Spanish & English UI Localization)', () => {
-        it('resolves language codes and localizes code block copy buttons between English and Spanish', () => {
+    describe('i18n (Multilingual UI Localization)', () => {
+        it('resolves language codes and localizes code block copy buttons across supported languages', () => {
             expect(resolveUiLanguage('es-ES')).toBe('es');
             expect(resolveUiLanguage('es')).toBe('es');
             expect(resolveUiLanguage('en-US')).toBe('en');
-            expect(resolveUiLanguage('fr-FR')).toBe('en');
+            expect(resolveUiLanguage('fr-FR')).toBe('fr');
+            expect(resolveUiLanguage('de-DE')).toBe('de');
+            expect(resolveUiLanguage('ca-ES')).toBe('ca');
+            expect(resolveUiLanguage('it-IT')).toBe('it');
+            expect(resolveUiLanguage('va')).toBe('va');
+            expect(resolveUiLanguage('pt-BR')).toBe('pt');
+            expect(resolveUiLanguage('zh-CN')).toBe('zh');
+            expect(resolveUiLanguage('ru-RU')).toBe('ru');
+            expect(resolveUiLanguage('ja-JP')).toBe('ja');
+            expect(resolveUiLanguage('ko-KR')).toBe('ko');
+            expect(resolveUiLanguage('nl-NL')).toBe('en'); // fallback
 
             setUiLanguage('es');
             const esHtml = engine.render('```ts\nconst x = 1;\n```');
@@ -154,6 +164,20 @@ describe('MarkdownEngine AST Pipeline (Line Maps, KaTeX, Workspace Assets, GFM)'
             const enCopyBtn = enContainer.querySelector('.code-copy-btn');
             expect(enCopyBtn?.textContent).toBe('Copy');
             expect(enCopyBtn?.getAttribute('title')).toBe('Copy code to clipboard');
+
+            setUiLanguage('fr');
+            const frHtml = engine.render('```ts\nconst x = 1;\n```');
+            const frContainer = document.createElement('div');
+            frContainer.innerHTML = frHtml;
+            const frCopyBtn = frContainer.querySelector('.code-copy-btn');
+            expect(frCopyBtn?.textContent).toBe('Copier');
+
+            setUiLanguage('de');
+            const deHtml = engine.render('```ts\nconst x = 1;\n```');
+            const deContainer = document.createElement('div');
+            deContainer.innerHTML = deHtml;
+            const deCopyBtn = deContainer.querySelector('.code-copy-btn');
+            expect(deCopyBtn?.textContent).toBe('Kopieren');
         });
     });
 });

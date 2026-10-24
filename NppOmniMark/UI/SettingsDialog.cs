@@ -262,22 +262,41 @@ namespace NppOmniMark.UI
             _suppressLanguageChange = true;
             try
             {
-                int index = (int)selectedLanguage;
-                if (_languageCombo.Items.Count != 3)
+                var supportedLanguages = new[]
+                {
+                    AppLanguage.Auto,
+                    AppLanguage.Spanish,
+                    AppLanguage.English,
+                    AppLanguage.Valencian,
+                    AppLanguage.French,
+                    AppLanguage.German,
+                    AppLanguage.Catalan,
+                    AppLanguage.Italian,
+                    AppLanguage.Portuguese,
+                    AppLanguage.SimplifiedChinese,
+                    AppLanguage.Russian,
+                    AppLanguage.Japanese,
+                    AppLanguage.Korean
+                };
+
+                if (_languageCombo.Items.Count != supportedLanguages.Length)
                 {
                     _languageCombo.Items.Clear();
-                    _languageCombo.Items.Add(strings.SettingsLanguageAutoOption);
-                    _languageCombo.Items.Add(strings.SettingsLanguageSpanishOption);
-                    _languageCombo.Items.Add(strings.SettingsLanguageEnglishOption);
+                    foreach (var lang in supportedLanguages)
+                    {
+                        _languageCombo.Items.Add(strings.GetLanguageOptionName(lang));
+                    }
                 }
                 else
                 {
-                    _languageCombo.Items[0] = strings.SettingsLanguageAutoOption;
-                    _languageCombo.Items[1] = strings.SettingsLanguageSpanishOption;
-                    _languageCombo.Items[2] = strings.SettingsLanguageEnglishOption;
+                    for (int i = 0; i < supportedLanguages.Length; i++)
+                    {
+                        _languageCombo.Items[i] = strings.GetLanguageOptionName(supportedLanguages[i]);
+                    }
                 }
 
-                _languageCombo.SelectedIndex = (index >= 0 && index < 3) ? index : 0;
+                int index = (int)selectedLanguage;
+                _languageCombo.SelectedIndex = (index >= 0 && index < supportedLanguages.Length) ? index : 0;
             }
             finally
             {

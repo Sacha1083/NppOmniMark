@@ -71,11 +71,30 @@ namespace NppOmniMark.Tests
                 // Verify automatic and explicit language resolution
                 TestAssert.AreEqual(true, Localization.IsSpanish(AppLanguage.Auto, new CultureInfo("es-ES")), "Auto with es-ES resolves to Spanish");
                 TestAssert.AreEqual(false, Localization.IsSpanish(AppLanguage.Auto, new CultureInfo("en-US")), "Auto with en-US resolves to English");
-                TestAssert.AreEqual(false, Localization.IsSpanish(AppLanguage.Auto, new CultureInfo("fr-FR")), "Auto with fr-FR falls back to English");
+                TestAssert.AreEqual(false, Localization.IsSpanish(AppLanguage.Auto, new CultureInfo("fr-FR")), "Auto with fr-FR is French, not Spanish");
+                TestAssert.AreEqual("fr", Localization.GetEffectiveLanguageCode(AppLanguage.Auto, new CultureInfo("fr-FR")), "Auto with fr-FR resolves to fr");
+                TestAssert.AreEqual("de", Localization.GetEffectiveLanguageCode(AppLanguage.Auto, new CultureInfo("de-DE")), "Auto with de-DE resolves to de");
+                TestAssert.AreEqual("ca", Localization.GetEffectiveLanguageCode(AppLanguage.Auto, new CultureInfo("ca-ES")), "Auto with ca-ES resolves to ca");
+                TestAssert.AreEqual("it", Localization.GetEffectiveLanguageCode(AppLanguage.Auto, new CultureInfo("it-IT")), "Auto with it-IT resolves to it");
+                TestAssert.AreEqual("pt", Localization.GetEffectiveLanguageCode(AppLanguage.Auto, new CultureInfo("pt-BR")), "Auto with pt-BR resolves to pt");
+                TestAssert.AreEqual("zh", Localization.GetEffectiveLanguageCode(AppLanguage.Auto, new CultureInfo("zh-CN")), "Auto with zh-CN resolves to zh");
+                TestAssert.AreEqual("ru", Localization.GetEffectiveLanguageCode(AppLanguage.Auto, new CultureInfo("ru-RU")), "Auto with ru-RU resolves to ru");
+                TestAssert.AreEqual("ja", Localization.GetEffectiveLanguageCode(AppLanguage.Auto, new CultureInfo("ja-JP")), "Auto with ja-JP resolves to ja");
+                TestAssert.AreEqual("ko", Localization.GetEffectiveLanguageCode(AppLanguage.Auto, new CultureInfo("ko-KR")), "Auto with ko-KR resolves to ko");
                 TestAssert.AreEqual(true, Localization.IsSpanish(AppLanguage.Spanish, new CultureInfo("en-US")), "Explicit Spanish overrides en-US");
                 TestAssert.AreEqual(false, Localization.IsSpanish(AppLanguage.English, new CultureInfo("es-ES")), "Explicit English overrides es-ES");
                 TestAssert.AreEqual("es", Localization.Get(AppLanguage.Spanish).LanguageCode, "Spanish LanguageCode");
                 TestAssert.AreEqual("en", Localization.Get(AppLanguage.English).LanguageCode, "English LanguageCode");
+                TestAssert.AreEqual("va", Localization.Get(AppLanguage.Valencian).LanguageCode, "Valencian LanguageCode");
+                TestAssert.AreEqual("fr", Localization.Get(AppLanguage.French).LanguageCode, "French LanguageCode");
+                TestAssert.AreEqual("de", Localization.Get(AppLanguage.German).LanguageCode, "German LanguageCode");
+                TestAssert.AreEqual("ca", Localization.Get(AppLanguage.Catalan).LanguageCode, "Catalan LanguageCode");
+                TestAssert.AreEqual("it", Localization.Get(AppLanguage.Italian).LanguageCode, "Italian LanguageCode");
+                TestAssert.AreEqual("pt", Localization.Get(AppLanguage.Portuguese).LanguageCode, "Portuguese LanguageCode");
+                TestAssert.AreEqual("zh", Localization.Get(AppLanguage.SimplifiedChinese).LanguageCode, "Simplified Chinese LanguageCode");
+                TestAssert.AreEqual("ru", Localization.Get(AppLanguage.Russian).LanguageCode, "Russian LanguageCode");
+                TestAssert.AreEqual("ja", Localization.Get(AppLanguage.Japanese).LanguageCode, "Japanese LanguageCode");
+                TestAssert.AreEqual("ko", Localization.Get(AppLanguage.Korean).LanguageCode, "Korean LanguageCode");
 
                 var settings = new PluginSettings
                 {
