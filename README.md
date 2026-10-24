@@ -10,6 +10,7 @@
 [![Runtime](https://img.shields.io/badge/.NET%20Framework-4.8-512BD4?logo=dotnet&logoColor=white)](#-quick-start--local-development)
 [![Engine](https://img.shields.io/badge/WebView2-Chromium%20Evergreen-0078D7?logo=microsoftedge&logoColor=white)](#-system-architecture)
 [![Frontend](https://img.shields.io/badge/Frontend-TypeScript%20%7C%20Vite-3178C6?logo=typescript&logoColor=white)](#-quick-start--local-development)
+[![Languages](https://img.shields.io/badge/Languages-12%20Locales%20Supported-orange)](#-multilingual-support--settings)
 [![Performance](https://img.shields.io/badge/Memory-Zero--LOH%20Allocations-success)](#1-zero-loh-scintilla-buffer-streaming-sci_getcharacterpointer)
 [![Privacy](https://img.shields.io/badge/Privacy-100%25%20Offline%20%7C%20Zero%20Telemetry-brightgreen)](#4-air-gapped-virtual-host-isolation--csp-security)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
@@ -27,6 +28,42 @@ For years, Markdown rendering in Notepad++ has relied either on antiquated `Syst
 - **Incremental DOM Reconciliation:** Patches only mutated HTML subtrees via `morphdom` while preserving expensive KaTeX equations and Mermaid SVG graphs in an $O(1)$ LRU cache.
 - **Strict 0.0% Background CPU:** Completely disables document reading, timers, and IPC when the preview panel is hidden or collapsed.
 - **100% Air-Gapped Execution:** Embeds all mathematical fonts, scripts, and stylesheets into local offline assets with zero external CDN dependencies.
+- **Native Localization (12 Languages):** Full bilingual & multilingual support with automatic OS language detection across menus, dialogs, and frontend elements.
+
+---
+
+## 🛠️ System Architecture
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/architecture_dark_en.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/architecture_light_en.png">
+  <img alt="NppOmniMark System Architecture" src="docs/images/architecture_light_en.png" width="100%">
+</picture>
+
+<details>
+  <summary><b>🔍 View textual architecture breakdown and data flow (Accessibility & SEO)</b></summary>
+
+### Architectural Components and Data Flow
+
+1. **Notepad++ Host Process (Win32 / .NET Framework 4.8 / C#):**
+   - **Scintilla Buffer Interop (`ScintillaGateway`):** Directly queries Scintilla's internal gap buffer using `SCI_GETCHARACTERPOINTER` (`2520`). Uses direct pointer decoding to avoid allocating arrays on the Large Object Heap (LOH).
+   - **Adaptive Debouncer (`AdaptiveDebouncer`):** Dynamically scales latency thresholds according to buffer size (40 ms for $<1\text{k}$ lines, 120 ms for $1\text{k}-5\text{k}$ lines, 250 ms for $>5\text{k}$ lines) to prioritize editor keystroke responsiveness.
+   - **Preview Coordinator (`PreviewCoordinator`):** Manages rendering state, enforces the strict 0.0% inactive CPU gate when the docking panel is hidden, and applies a 150 ms anti-rebound exclusion guard to prevent bidirectional scroll feedback loops.
+   - **Fast JSON Serialization (`FastJsonSerializer`):** Zero-reflection manual JSON builder and lightweight scanner for high-speed IPC communication.
+   - **Docking Form (`PreviewDockingForm`):** Native Win32 docking panel housing Microsoft Edge WebView2, smooth cold-start splash overlay, HUD controls, and save dialogs.
+   - **Modal Dialogs:** Dedicated `SettingsDialog` (language, scroll sync, GPU acceleration, DevTools), `PdfExportOptionsDialog` (page format, margins, background colors), and `AboutDialog` (metadata and repository link).
+
+2. **IPC Communication Channel (Chromium Bridge):**
+   - Direct asynchronous JSON messaging over `PostWebMessageAsJson` and `WebMessageReceived` with discrete contracts (`RENDER`, `SCROLL_TO_LINE`, `SET_THEME`, `SET_LANGUAGE`, `EXPORT_PDF`, `EXPORT_HTML`, `SET_HUD_VISIBILITY`).
+
+3. **Offline Frontend Engine (Chromium WebView2 / TypeScript / Vite):**
+   - **Virtual Host Security Mapping:** `https://npp-markdown.local/` serves bundled scripts, styles, and KaTeX fonts. `https://npp-workspace.local/` resolves local relative image links without exposing the `file://` protocol.
+   - **Markdown Parser (`markdown-it`):** Full GFM compliance, tables, task lists, and syntax highlighting via `highlight.js`.
+   - **Two-Tier LRU Memoization Cache:** 500 KaTeX math formula slots and 150 Mermaid SVG diagram slots keyed with 53-bit `cyrb53` deterministic hashes.
+   - **Incremental DOM Reconciler (`morphdom`):** Evaluates `data-render-hash` attributes to update only modified DOM subtrees in $O(1)$, eliminating layout flicker and retaining active text selections.
+   - **Scroll Synchronization Controller (`ScrollSyncController`):** Computes sub-pixel layout anchors via `ResizeObserver` and piecewise linear interpolation to correlate asymmetric rendered heights with editor line positions.
+
+</details>
 
 ---
 
@@ -64,62 +101,48 @@ For years, Markdown rendering in Notepad++ has relied either on antiquated `Syst
 - **No `file://` Protocol Exposure:** WebView2 never accesses direct filesystem URIs, preventing local file directory traversal attacks.
 - **Dedicated Virtual Host Mapping:**
   - `https://npp-markdown.local/`: Maps to the plugin's local read-only `assets/` directory (bundled scripts, styles, and 20 offline `.woff2` KaTeX fonts).
-  - `https://npp-workspace.local/`: Dynamically scoped to the directory of the active Markdown file, allowing relative image paths (`![Architecture](./docs/arch.png)`) to resolve securely.
+  - `https://npp-workspace.local/`: Dynamically scoped to the directory of the active Markdown file, allowing relative image paths (`![Architecture](./docs/images/arch.png)`) to resolve securely.
 - **External Link Containment:** Intercepts `NavigationStarting` and `NewWindowRequested`, redirecting external links (`http://`, `https://`, `mailto:`) to the default OS browser while enforcing a strict Content Security Policy.
 
 ### 🎨 Deep Scintilla & Notepad++ Theme Synchronization
 - **Native Color Extraction:** Queries Scintilla and Notepad++ colors dynamically via Win32 `COLORREF` APIs (`NPPM_GETEDITORDEFAULTBACKGROUNDCOLOR`, `NPPM_GETEDITORDEFAULTFOREGROUNDCOLOR`).
 - **Automatic Dark/Light Mode:** Automatically applies corresponding dark and light styling palettes (`#1e1e1e` dark theme vs. clean GitHub light theme), adjusting typography, code block syntax highlighting, and SVG stroke colors seamlessly.
+- **Smooth Splash Transition:** Seamless loading splash overlay prevents cold-start WebView2 blank flashes while initializing the Chromium environment.
 
 ### 📊 Diagnostic HUD Bar & Real-Time Performance Telemetry
 - **Real-Time Instrumentation:** Collapsible telemetry bar integrated directly above the preview canvas showing:
   - Active document path and total line count.
   - Live caret position (`Line`, `Col`).
   - Total rendering pipeline latency (in milliseconds).
-  - KaTeX LRU hit rate (%) and Mermaid LRU hit rate (%).
+  - Current UI theme and status feedback.
 - **Quick Actions:** Single-click buttons for immediate **PDF** and **HTML** document generation.
 
-### 📄 Vector PDF & Standalone Single-File HTML Export Pipelines
-- **Vector PDF Generation:** Leverages Chromium's `CoreWebView2.PrintToPdfAsync` with dedicated `@media print` rules, generating clean page breaks, vector text, and scalable SVG diagrams.
-- **Self-Contained HTML Export:** Inlines all necessary CSS styles, SVG diagrams, and KaTeX HTML/MathML into a single standalone `.html` file that can be distributed and viewed offline in any browser without external dependencies.
+### 📄 Advanced Vector PDF & Standalone Single-File HTML Export
+- **Custom Page Setup & Margins:** Dedicated `PdfExportOptionsDialog` allows customizing paper sizes (A4, Letter, Legal, A3, A5), orientation (Portrait, Landscape), and margin presets (Standard 10 mm, Narrow 5 mm, Wide 20 mm, None 0 mm, or Custom mm).
+- **Print Backgrounds & Preview:** Options to print background colors (code blocks, quotes, tables), include headers/footers, or open the Chromium Browser Print Preview before saving.
+- **Self-Contained HTML Export:** Inlines all necessary CSS styles, SVG diagrams, and KaTeX HTML/MathML into a single standalone `.html` file viewable offline in any modern browser without external dependencies.
 
 ---
 
-## 🛠️ System Architecture
+## 🌐 Multilingual Support & Settings
 
-```
-                  +-------------------------------------------------------------+
-                  |                 Notepad++ Host Process                      |
-                  |                (Win32 / .NET Framework 4.8)                 |
-                  +------------------------------+------------------------------+
-                                                 |
-         +---------------------------------------+---------------------------------------+
-         |                                                                               |
-         v                                                                               v
-+-----------------------------------+                           +-----------------------------------+
-|     Scintilla Buffer Interop      |                           |     Preview Docking Window        |
-|  (P/Invoke & Unmanaged Pointers)  |                           |     (Native Win32 Docking)        |
-+-----------------+-----------------+                           +-----------------+-----------------+
-                  |                                                               |
-                  | SCI_GETCHARACTERPOINTER (Zero-LOH)                            | PostWebMessageAsJson
-                  v                                                               v
-+-----------------------------------+                           +-----------------------------------+
-|      PreviewCoordinator           |-------------------------->|    Microsoft Edge WebView2        |
-|  - Strict 0.0% CPU Inactive Gate  |                           |  - CoreWebView2 Environment       |
-|  - 150ms Anti-Rebound Guard       |                           |  - Virtual Host Security Mapping  |
-|  - FastJsonSerializer (Zero-Refl) |                           +-----------------+-----------------+
-+-----------------+-----------------+                                             |
-                  ^                                                               |
-                  | SCN_MODIFIED / SCN_UPDATEUI                                   | IPC Message Dispatch
-                  |                                                               v
-+-----------------+-----------------+                           +-----------------------------------+
-|      AdaptiveDebouncer            |                           |    Offline Frontend Engine        |
-|  40ms (<1k) | 120ms | 250ms (>5k) |                           |  - markdown-it (GFM + Tasks)      |
-+-----------------------------------+                           |  - cyrb53 LRU Cache (Math & SVG)  |
-                                                                |  - morphdom DOM Reconciler        |
-                                                                |  - ScrollSyncController (Bi-Dir)  |
-                                                                +-----------------------------------+
-```
+NppOmniMark features zero-dependency native localization across both the C# WinForms host (menus, dialogs, splash overlay) and the TypeScript WebView2 frontend (HUD, copy code buttons, size limit warnings).
+
+| Language | Code | Native Name |
+| :--- | :---: | :--- |
+| **Automatic** | `auto` | Auto-detected from Windows OS UI Culture |
+| **English** | `en` | English |
+| **Spanish** | `es` | Español |
+| **Valencian** | `va` | Valencià |
+| **French** | `fr` | Français |
+| **German** | `de` | Deutsch |
+| **Catalan** | `ca` | Català |
+| **Italian** | `it` | Italiano |
+| **Portuguese** | `pt` | Português |
+| **Simplified Chinese** | `zh` | 简体中文 |
+| **Russian** | `ru` | Русский |
+| **Japanese** | `ja` | 日本語 |
+| **Korean** | `ko` | 한국어 |
 
 ---
 
@@ -132,24 +155,36 @@ For years, Markdown rendering in Notepad++ has relied either on antiquated `Syst
 | **Background CPU** | Parses on every notification | Serializes IPC while hidden | **Strict `0.0%` CPU (`IsVisible` short-circuit)** |
 | **Diagram & Math Caching** | None / Requires remote CDN | Re-renders all blocks on every edit | **$O(1)$ `cyrb53` LRU Cache (500 Math / 150 SVG)** |
 | **Scroll Synchronization** | Percentage-based (drifts on graphs) | Heading jump or simple ratio | **Piecewise Linear Interpolation + 150ms Guard** |
+| **GPU Acceleration Control** | Fixed to Trident software renderer | No toggle available | **Configurable WebView2 Hardware Acceleration** |
 | **Offline Reliability** | Broken without internet | Breaks without `cdn.jsdelivr.net` | **100% Offline Bundle (Local `.woff2` + Assets)** |
-| **Document Export** | Browser print dialog only | Raw unstyled HTML snippet | **Vector PDF (`PrintToPdfAsync`) & Standalone HTML** |
+| **Document Export** | Browser print dialog only | Raw unstyled HTML snippet | **Custom Vector PDF Dialog & Standalone HTML** |
+| **Localization** | Hardcoded English | Monolingual | **12 Languages + OS Auto-Detection** |
 
 ---
 
 ## 🎮 Menu Commands & Shortcuts
 
-Accessible under **Plugins $\rightarrow$ NppOmniMark** in Notepad++:
+Accessible under **Plugins $\rightarrow$ NppOmniMark** in Notepad++ (with native menu separators and real-time Win32 dynamic translation):
+
+```text
+Toggle Markdown Live Preview     [Ctrl+Shift+M]
+Synchronize Scroll
+───────────────────────────────────────────────
+Export to PDF...
+Export to HTML...
+───────────────────────────────────────────────
+Settings...
+About...
+```
 
 | Menu Command | Shortcut | Description |
 | :--- | :---: | :--- |
-| **Toggle Markdown Preview** | `Ctrl+Alt+M` | Toggles the dockable live preview panel (`DWS_DF_CONT_RIGHT`). |
-| **Synchronize Scroll** | — | Enables or disables bidirectional synchronized scrolling between editor and preview. |
-| **Auto-Open on Markdown Files** | — | Automatically displays the preview dock when opening a `.md` / `.markdown` buffer. |
-| **Export to PDF...** | — | Renders a high-resolution vector PDF using `CoreWebView2.PrintToPdfAsync`. |
+| **Toggle Markdown Live Preview** | `Ctrl+Shift+M` | Toggles the dockable live preview panel (`DWS_DF_CONT_RIGHT`). |
+| **Synchronize Scroll** | — | Toggles bidirectional synchronized scrolling between editor and preview. |
+| **Export to PDF...** | — | Opens the Page Setup dialog to configure paper size, margins, and render vector PDF. |
 | **Export to HTML...** | — | Generates a standalone, self-contained single `.html` document with inlined assets. |
-| **Open DevTools** | — | Launches Chromium F12 Developer Tools for performance profiling and DOM inspection. |
-| **About NppOmniMark** | — | Displays version, architecture target, runtime telemetry, and licensing info. |
+| **Settings...** | — | Opens modal dialog to configure language, auto-open, GPU acceleration, and DevTools. |
+| **About...** | — | Displays version, architecture target (`x64`/`x86`), feature summary, and GitHub link. |
 
 ### Configuration Persistence (`settings.json`)
 
@@ -162,7 +197,18 @@ User preferences are persisted automatically across sessions in:
   "syncScrollEnabled": true,
   "hudVisible": true,
   "autoOpenOnMarkdownFiles": false,
-  "zoomFactor": 1.0
+  "hardwareAccelerationEnabled": true,
+  "language": "Auto",
+  "zoomFactor": 1.0,
+  "pdfPageSize": "A4",
+  "pdfOrientation": "Portrait",
+  "pdfMarginPreset": "Standard",
+  "pdfMarginTopMm": 10.0,
+  "pdfMarginBottomMm": 10.0,
+  "pdfMarginLeftMm": 10.0,
+  "pdfMarginRightMm": 10.0,
+  "pdfPrintBackgrounds": true,
+  "pdfPrintHeaderAndFooter": false
 }
 ```
 
@@ -173,7 +219,7 @@ User preferences are persisted automatically across sessions in:
 ### Prerequisites
 - **Windows 10 / 11** with [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/) (standard on Windows 10/11).
 - **Node.js 20+** and `npm`.
-- **Visual Studio 2022**, **JetBrains Rider**, or **MSBuild** with **.NET Framework 4.8 / 4.8.1 Developer Pack**.
+- **JetBrains Rider**, **Visual Studio 2022**, or **MSBuild** with **.NET Framework 4.8 / 4.8.1 Developer Pack**.
 - **NuGet CLI** (`nuget.exe` in system PATH).
 
 ### 1. Build & Test the Frontend Engine (`TypeScript + Vite`)
@@ -201,24 +247,16 @@ msbuild NppOmniMark.sln /t:Rebuild /p:Configuration=Release /p:Platform=x86 /v:m
 ### 3. All-in-One Local Build & Deployment Script (`deploy-local.ps1`)
 
 > [!NOTE]
-> Pressing **"Build Solution" in Rider or Visual Studio** only compiles the C# host to `NppOmniMark\bin\<Configuration>-<Platform>\`. It does **not** re-bundle the TypeScript/Vite frontend and does **not** update `dist/` or install into Notepad++.
+> Compiling the C# host in Rider or Visual Studio only outputs to `NppOmniMark\bin\<Configuration>-<Platform>\`. It does **not** re-bundle the TypeScript/Vite frontend or stage the finished plugin directory.
 
-To automate the complete pipeline (compiling the frontend, building C#, staging the distribution bundle in `dist/`, and optionally deploying to Notepad++), use [`scripts/deploy-local.ps1`](scripts/deploy-local.ps1):
+Use [`scripts/deploy-local.ps1`](scripts/deploy-local.ps1) to automate the entire lifecycle:
 
 ```powershell
-# 🚀 Active Dev: Build everything + auto-deploy & test in Notepad++
-# 1. Compiles Vite frontend bundle into NppOmniMark/assets/
-# 2. Builds C# solution with MSBuild
-# 3. Packages clean staging bundle into dist/NppOmniMark/
-# 4. Safely closes Notepad++, copies plugin to C:\Program Files\Notepad++\plugins\ (auto-elevates via UAC), and restarts Notepad++
-.\scripts\deploy-local.ps1
+# 🚀 Active Dev: Build frontend + build C# + stage + auto-install & launch Notepad++
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\deploy-local.ps1
 
-# 📦 Staging Only: Compile everything & update dist/ without touching Notepad++
-# Runs steps 1-3 above, leaving the finished distribution folder in dist/NppOmniMark/
-.\scripts\deploy-local.ps1 -StageOnly
-
-# 🛠️ Debug or custom install directory
-.\scripts\deploy-local.ps1 -Configuration Debug -NotepadPlusPlusDir "C:\Program Files\Notepad++"
+# 📦 Staging Only: Compile everything & update dist/ without restarting Notepad++
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\deploy-local.ps1 -StageOnly
 ```
 
 ---
@@ -231,23 +269,18 @@ Run the automated verification suite locally:
 
 ```powershell
 # 1. Frontend Test Suite (Vitest)
-cd frontend
-npm test
-cd ..
+npm.cmd test --prefix frontend
 
 # 2. Host Unit Tests (C# - x64)
 .\NppOmniMark.Tests\bin\Release-x64\NppOmniMark.Tests.exe
-
-# 3. Host Unit Tests (C# - x86)
-.\NppOmniMark.Tests\bin\Release-x86\NppOmniMark.Tests.exe
 ```
 
 The test suite covers:
-- **`FastJsonSerializerTests`**: Ensures zero-allocation JSON serialization of document state and configuration DTOs.
+- **`FastJsonSerializerTests`**: Ensures zero-allocation JSON serialization of document state, settings, and IPC messages.
 - **`AdaptiveDebouncerTests`**: Verifies dynamic latency throttling across varying line-count distributions.
-- **`PreviewCoordinatorTests`**: Validates the 0% CPU gate, visibility toggles, and scroll exclusion timers.
-- **`RgbColorAndThemeTests`**: Tests Win32 `COLORREF` bitwise parsing and theme contrast calculations.
-- **Frontend Vitest Suite**: Verifies `cyrb53` hashing collisions, LRU cache eviction policies, `markdown-it` parsing pipeline, and `morphdom` subtree preservation.
+- **`PreviewCoordinatorTests`**: Validates the 0.0% CPU gate, visibility toggles, and scroll exclusion timers.
+- **`RgbColorAndThemeTests`**: Tests Win32 `COLORREF` bitwise parsing, theme contrast calculations, and 12-language localization resolution.
+- **Frontend Vitest Suite**: Verifies `cyrb53` hashing collisions, LRU cache eviction policies, `markdown-it` parsing pipeline, `morphdom` subtree preservation, and multi-language UI rendering.
 
 ---
 
@@ -283,24 +316,6 @@ The test suite covers:
 
 ---
 
-## 🏆 Technical Challenges & Architecture Case Studies
-
-During the development of **NppOmniMark**, three critical engineering challenges were solved to achieve native 60 FPS typing responsiveness and deterministic rendering:
-
-### 1. ⚡ Large Object Heap (LOH) Exhaustion & UI Thread Freezes
-- **The Challenge:** Notepad++ buffers can easily contain megabytes of text. Standard C# plugin templates call `SCI_GETTEXT`, requiring a managed `byte[]` allocation on every document modification event. Any allocation $\ge 85{,}000$ bytes lands on the **Large Object Heap (LOH)**, triggering Gen 2 garbage collections that freeze Notepad++'s main UI thread during continuous typing.
-- **Definitive Resolution:** Implemented `ScintillaGateway.ReadDocumentText()`, which directly queries Scintilla's internal gap buffer using `SCI_GETCHARACTERPOINTER` (`2520`). By passing the raw pointer directly to `new string((sbyte*)ptr, 0, length, Encoding.UTF8)`, intermediate array allocations are completely eliminated.
-
-### 2. 🎨 DOM Thrashing & Diagram Flicker via Incremental Diffing
-- **The Challenge:** Rendering complex Mermaid state machines and multi-line KaTeX proofs requires several milliseconds of CPU time. Replacing `element.innerHTML` on every keystroke causes visible white flickering, resets user scroll position, and deselects highlighted text.
-- **Definitive Resolution:** Integrated **`morphdom`** combined with a custom deterministic 53-bit hashing algorithm (`cyrb53`). Blocks are indexed by source lines and stamped with `data-render-hash`. When a keystroke occurs elsewhere in the document, `morphdom` verifies hash equality in $O(1)$ and preserves existing SVG DOM nodes, eliminating all rendering flicker.
-
-### 3. 📐 Bidirectional Scroll Drift Across Asymmetric Content Heights
-- **The Challenge:** In Markdown documents containing large charts or equations, visual height does not correlate linearly with document line count. Standard percentage-based scrolling produces severe visual drift, while naive heading-jumping creates jarring view jumps.
-- **Definitive Resolution:** Developed `ScrollSyncController` with an asynchronous `ResizeObserver` cache. The controller maps line ranges to sub-pixel client rects and applies **piecewise linear interpolation** within the active block. Bidirectional feedback loops are prevented by an atomic 150 ms anti-rebound exclusion guard shared between Scintilla and WebView2.
-
----
-
 ## 📄 License
 
 Licensed under the **Apache License 2.0** - see the [`LICENSE`](./LICENSE) file for complete details.
@@ -310,3 +325,4 @@ Licensed under the **Apache License 2.0** - see the [`LICENSE`](./LICENSE) file 
 ## 👤 Author
 
 Created with ❤️ by **Carlos ([@Sacha1083](https://github.com/Sacha1083))** from Crevillente, Alicante.
+Repository: [https://github.com/Sacha1083/NppOmniMark](https://github.com/Sacha1083/NppOmniMark)
