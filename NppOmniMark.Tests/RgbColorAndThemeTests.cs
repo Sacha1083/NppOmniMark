@@ -63,12 +63,25 @@ namespace NppOmniMark.Tests
             string tempDir = Path.Combine(Path.GetTempPath(), "NppOmniMarkTests_" + Guid.NewGuid().ToString("N"));
             try
             {
+                var defaultSettings = new PluginSettings();
+                TestAssert.AreEqual(true, defaultSettings.HardwareAccelerationEnabled, "HardwareAccelerationEnabled defaults to true");
+
                 var settings = new PluginSettings
                 {
                     SyncScrollEnabled = false,
                     HudVisible = false,
                     AutoOpenOnMarkdownFiles = true,
-                    ZoomFactor = 1.35
+                    HardwareAccelerationEnabled = false,
+                    ZoomFactor = 1.35,
+                    PdfPageSize = PdfPageSize.A4,
+                    PdfOrientation = PdfPageOrientation.Landscape,
+                    PdfMarginPreset = PdfMarginPreset.Custom,
+                    PdfMarginTopMm = 12.5,
+                    PdfMarginBottomMm = 15.0,
+                    PdfMarginLeftMm = 8.0,
+                    PdfMarginRightMm = 8.0,
+                    PdfPrintBackgrounds = false,
+                    PdfPrintHeaderAndFooter = true
                 };
 
                 string settingsPath = PluginSettings.ResolveSettingsFilePath(tempDir);
@@ -80,7 +93,27 @@ namespace NppOmniMark.Tests
                 TestAssert.AreEqual(false, loaded.SyncScrollEnabled, "SyncScrollEnabled");
                 TestAssert.AreEqual(false, loaded.HudVisible, "HudVisible");
                 TestAssert.AreEqual(true, loaded.AutoOpenOnMarkdownFiles, "AutoOpenOnMarkdownFiles");
+                TestAssert.AreEqual(false, loaded.HardwareAccelerationEnabled, "HardwareAccelerationEnabled");
                 TestAssert.AreApproximatelyEqual(1.35, loaded.ZoomFactor, 0.0001, "ZoomFactor");
+                TestAssert.AreEqual(PdfPageSize.A4, loaded.PdfPageSize, "PdfPageSize");
+                TestAssert.AreEqual(PdfPageOrientation.Landscape, loaded.PdfOrientation, "PdfOrientation");
+                TestAssert.AreEqual(PdfMarginPreset.Custom, loaded.PdfMarginPreset, "PdfMarginPreset");
+                TestAssert.AreApproximatelyEqual(12.5, loaded.PdfMarginTopMm, 0.001, "PdfMarginTopMm");
+                TestAssert.AreApproximatelyEqual(15.0, loaded.PdfMarginBottomMm, 0.001, "PdfMarginBottomMm");
+                TestAssert.AreApproximatelyEqual(8.0, loaded.PdfMarginLeftMm, 0.001, "PdfMarginLeftMm");
+                TestAssert.AreApproximatelyEqual(8.0, loaded.PdfMarginRightMm, 0.001, "PdfMarginRightMm");
+                TestAssert.AreEqual(false, loaded.PdfPrintBackgrounds, "PdfPrintBackgrounds");
+                TestAssert.AreEqual(true, loaded.PdfPrintHeaderAndFooter, "PdfPrintHeaderAndFooter");
+
+                loaded.GetPageDimensionsInInches(out double pageW, out double pageH);
+                TestAssert.AreApproximatelyEqual(210.0 / 25.4, pageW, 0.001, "A4 width in inches");
+                TestAssert.AreApproximatelyEqual(297.0 / 25.4, pageH, 0.001, "A4 height in inches");
+
+                loaded.GetEffectiveMarginsInInches(out double topIn, out double bottomIn, out double leftIn, out double rightIn);
+                TestAssert.AreApproximatelyEqual(12.5 / 25.4, topIn, 0.001, "Custom top margin in inches");
+                TestAssert.AreApproximatelyEqual(15.0 / 25.4, bottomIn, 0.001, "Custom bottom margin in inches");
+                TestAssert.AreApproximatelyEqual(8.0 / 25.4, leftIn, 0.001, "Custom left margin in inches");
+                TestAssert.AreApproximatelyEqual(8.0 / 25.4, rightIn, 0.001, "Custom right margin in inches");
 
                 // Verify zoom clamping
                 loaded.ZoomFactor = 99.0;

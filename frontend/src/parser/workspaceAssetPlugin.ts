@@ -122,14 +122,19 @@ export function workspaceAssetPlugin(md: MarkdownIt): void {
     const token = tokens[idx];
     const srcRaw = token.attrGet('src');
 
+    let resolvedSrc = srcRaw || '';
+    const workspaceUrl = env?.workspaceBaseUrl || DEFAULT_WORKSPACE_BASE_URL;
     if (srcRaw) {
-      const workspaceUrl = env?.workspaceBaseUrl || DEFAULT_WORKSPACE_BASE_URL;
       const baseDir = env?.baseDirectory || '';
-      const resolvedSrc = resolveWorkspaceAssetUrl(srcRaw, workspaceUrl, baseDir);
+      resolvedSrc = resolveWorkspaceAssetUrl(srcRaw, workspaceUrl, baseDir);
       token.attrSet('src', resolvedSrc);
     }
 
-    token.attrSet('loading', 'lazy');
+    // Local virtual-host images are served from disk with near-zero latency; loading them
+    // eagerly prevents 0px -> full-height layout shifts (stutter) while scrolling down.
+    if (!resolvedSrc.startsWith(workspaceUrl)) {
+      token.attrSet('loading', 'lazy');
+    }
     token.attrSet('decoding', 'async');
 
     return defaultImageRule(tokens, idx, options, env, self);

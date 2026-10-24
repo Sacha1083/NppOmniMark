@@ -8,6 +8,60 @@ using NppOmniMark.Core.Models;
 namespace NppOmniMark.Core.Configuration
 {
     /// <summary>
+    /// Standard paper sizes supported for PDF export.
+    /// </summary>
+    public enum PdfPageSize
+    {
+        /// <summary>ISO A4 (210 × 297 mm / 8.27 × 11.69 in).</summary>
+        A4 = 0,
+
+        /// <summary>US Letter (215.9 × 279.4 mm / 8.5 × 11.0 in).</summary>
+        Letter = 1,
+
+        /// <summary>US Legal (215.9 × 355.6 mm / 8.5 × 14.0 in).</summary>
+        Legal = 2,
+
+        /// <summary>ISO A3 (297 × 420 mm / 11.69 × 16.54 in).</summary>
+        A3 = 3,
+
+        /// <summary>ISO A5 (148 × 210 mm / 5.83 × 8.27 in).</summary>
+        A5 = 4
+    }
+
+    /// <summary>
+    /// Page orientation for PDF export.
+    /// </summary>
+    public enum PdfPageOrientation
+    {
+        /// <summary>Portrait (vertical) orientation.</summary>
+        Portrait = 0,
+
+        /// <summary>Landscape (horizontal) orientation.</summary>
+        Landscape = 1
+    }
+
+    /// <summary>
+    /// Margin preset options for PDF export.
+    /// </summary>
+    public enum PdfMarginPreset
+    {
+        /// <summary>Standard margins (10 mm / ~0.39 in on all sides).</summary>
+        Standard = 0,
+
+        /// <summary>Narrow margins (5 mm / ~0.20 in on all sides).</summary>
+        Narrow = 1,
+
+        /// <summary>Wide margins (20 mm / ~0.79 in on all sides).</summary>
+        Wide = 2,
+
+        /// <summary>No margins (0 mm on all sides).</summary>
+        None = 3,
+
+        /// <summary>User-defined custom margins in millimeters.</summary>
+        Custom = 4
+    }
+
+    /// <summary>
     /// Represents persistent user preferences for the NppOmniMark plugin stored in
     /// <c>%APPDATA%\Notepad++\plugins\config\NppOmniMark\settings.json</c>.
     /// Uses zero-dependency JSON serialization and deserialization.
@@ -20,7 +74,20 @@ namespace NppOmniMark.Core.Configuration
         /// <summary>Default maximum allowed WebView2 zoom factor.</summary>
         public const double MaxZoomFactor = 4.0;
 
+        /// <summary>Minimum allowed PDF margin in millimeters.</summary>
+        public const double MinMarginMm = 0.0;
+
+        /// <summary>Maximum allowed PDF margin in millimeters.</summary>
+        public const double MaxMarginMm = 50.0;
+
+        /// <summary>Millimeters per inch conversion constant.</summary>
+        public const double MillimetersPerInch = 25.4;
+
         private double _zoomFactor = 1.0;
+        private double _pdfMarginTopMm = 10.0;
+        private double _pdfMarginBottomMm = 10.0;
+        private double _pdfMarginLeftMm = 10.0;
+        private double _pdfMarginRightMm = 10.0;
 
         /// <summary>
         /// Gets or sets a value indicating whether bidirectional scroll synchronization
@@ -40,6 +107,13 @@ namespace NppOmniMark.Core.Configuration
         /// Defaults to <c>false</c>.
         /// </summary>
         public bool AutoOpenOnMarkdownFiles { get; set; } = false;
+
+        /// <summary>
+        /// Gets or sets a value indicating whether GPU hardware acceleration is enabled for the WebView2 runtime.
+        /// When <c>false</c>, passes <c>--disable-gpu</c> to Chromium during environment creation.
+        /// Defaults to <c>true</c>.
+        /// </summary>
+        public bool HardwareAccelerationEnabled { get; set; } = true;
 
         /// <summary>
         /// Gets or sets the WebView2 zoom factor, clamped to the range [<see cref="MinZoomFactor"/>, <see cref="MaxZoomFactor"/>].
@@ -70,9 +144,158 @@ namespace NppOmniMark.Core.Configuration
         }
 
         /// <summary>
+        /// Gets or sets the preferred paper size for PDF exports. Defaults to <see cref="PdfPageSize.A4"/>.
+        /// </summary>
+        public PdfPageSize PdfPageSize { get; set; } = PdfPageSize.A4;
+
+        /// <summary>
+        /// Gets or sets the preferred page orientation for PDF exports. Defaults to <see cref="PdfPageOrientation.Portrait"/>.
+        /// </summary>
+        public PdfPageOrientation PdfOrientation { get; set; } = PdfPageOrientation.Portrait;
+
+        /// <summary>
+        /// Gets or sets the preferred margin preset for PDF exports. Defaults to <see cref="PdfMarginPreset.Standard"/> (10 mm).
+        /// </summary>
+        public PdfMarginPreset PdfMarginPreset { get; set; } = PdfMarginPreset.Standard;
+
+        /// <summary>
+        /// Gets or sets the top PDF margin in millimeters (clamped to [0, 50]). Defaults to <c>10.0</c>.
+        /// </summary>
+        public double PdfMarginTopMm
+        {
+            get => _pdfMarginTopMm;
+            set => _pdfMarginTopMm = ClampMarginMm(value);
+        }
+
+        /// <summary>
+        /// Gets or sets the bottom PDF margin in millimeters (clamped to [0, 50]). Defaults to <c>10.0</c>.
+        /// </summary>
+        public double PdfMarginBottomMm
+        {
+            get => _pdfMarginBottomMm;
+            set => _pdfMarginBottomMm = ClampMarginMm(value);
+        }
+
+        /// <summary>
+        /// Gets or sets the left PDF margin in millimeters (clamped to [0, 50]). Defaults to <c>10.0</c>.
+        /// </summary>
+        public double PdfMarginLeftMm
+        {
+            get => _pdfMarginLeftMm;
+            set => _pdfMarginLeftMm = ClampMarginMm(value);
+        }
+
+        /// <summary>
+        /// Gets or sets the right PDF margin in millimeters (clamped to [0, 50]). Defaults to <c>10.0</c>.
+        /// </summary>
+        public double PdfMarginRightMm
+        {
+            get => _pdfMarginRightMm;
+            set => _pdfMarginRightMm = ClampMarginMm(value);
+        }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether background colors and graphics are included in PDF exports.
+        /// Defaults to <c>true</c>.
+        /// </summary>
+        public bool PdfPrintBackgrounds { get; set; } = true;
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the document header and footer are included in PDF exports.
+        /// Defaults to <c>false</c>.
+        /// </summary>
+        public bool PdfPrintHeaderAndFooter { get; set; } = false;
+
+        /// <summary>
         /// Gets the absolute file path where this settings instance is persisted, or empty if in-memory only.
         /// </summary>
         public string SettingsFilePath { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Returns the uniform margin in millimeters for a given non-custom <see cref="PdfMarginPreset"/>.
+        /// </summary>
+        public static double GetPresetMarginMillimeters(PdfMarginPreset preset)
+        {
+            switch (preset)
+            {
+                case PdfMarginPreset.Narrow:
+                    return 5.0;
+                case PdfMarginPreset.Wide:
+                    return 20.0;
+                case PdfMarginPreset.None:
+                    return 0.0;
+                case PdfMarginPreset.Standard:
+                default:
+                    return 10.0;
+            }
+        }
+
+        /// <summary>
+        /// Resolves the page width and height in inches for <see cref="PdfPageSize"/>.
+        /// </summary>
+        public void GetPageDimensionsInInches(out double widthInches, out double heightInches)
+        {
+            switch (PdfPageSize)
+            {
+                case PdfPageSize.Letter:
+                    widthInches = 8.5;
+                    heightInches = 11.0;
+                    break;
+                case PdfPageSize.Legal:
+                    widthInches = 8.5;
+                    heightInches = 14.0;
+                    break;
+                case PdfPageSize.A3:
+                    widthInches = 297.0 / MillimetersPerInch;
+                    heightInches = 420.0 / MillimetersPerInch;
+                    break;
+                case PdfPageSize.A5:
+                    widthInches = 148.0 / MillimetersPerInch;
+                    heightInches = 210.0 / MillimetersPerInch;
+                    break;
+                case PdfPageSize.A4:
+                default:
+                    widthInches = 210.0 / MillimetersPerInch;
+                    heightInches = 297.0 / MillimetersPerInch;
+                    break;
+            }
+        }
+
+        /// <summary>
+        /// Resolves the effective top, bottom, left, and right PDF margins in inches based on <see cref="PdfMarginPreset"/>.
+        /// </summary>
+        public void GetEffectiveMarginsInInches(
+            out double topInches,
+            out double bottomInches,
+            out double leftInches,
+            out double rightInches)
+        {
+            if (PdfMarginPreset == PdfMarginPreset.Custom)
+            {
+                topInches = PdfMarginTopMm / MillimetersPerInch;
+                bottomInches = PdfMarginBottomMm / MillimetersPerInch;
+                leftInches = PdfMarginLeftMm / MillimetersPerInch;
+                rightInches = PdfMarginRightMm / MillimetersPerInch;
+                return;
+            }
+
+            double uniformInches = GetPresetMarginMillimeters(PdfMarginPreset) / MillimetersPerInch;
+            topInches = uniformInches;
+            bottomInches = uniformInches;
+            leftInches = uniformInches;
+            rightInches = uniformInches;
+        }
+
+        private static double ClampMarginMm(double value)
+        {
+            if (double.IsNaN(value) || double.IsInfinity(value))
+                return 10.0;
+            if (value < MinMarginMm)
+                return MinMarginMm;
+            if (value > MaxMarginMm)
+                return MaxMarginMm;
+            return value;
+        }
 
         /// <summary>
         /// Determines whether the specified file path has a recognized Markdown file extension
@@ -210,12 +433,22 @@ namespace NppOmniMark.Core.Configuration
             if (settings == null)
                 throw new ArgumentNullException(nameof(settings));
 
-            var sb = new StringBuilder(256);
+            var sb = new StringBuilder(512);
             sb.Append("{\n");
             sb.Append("  \"syncScrollEnabled\": ").Append(settings.SyncScrollEnabled ? "true" : "false").Append(",\n");
             sb.Append("  \"hudVisible\": ").Append(settings.HudVisible ? "true" : "false").Append(",\n");
             sb.Append("  \"autoOpenOnMarkdownFiles\": ").Append(settings.AutoOpenOnMarkdownFiles ? "true" : "false").Append(",\n");
-            sb.Append("  \"zoomFactor\": ").Append(settings.ZoomFactor.ToString("0.####", CultureInfo.InvariantCulture)).Append("\n");
+            sb.Append("  \"hardwareAccelerationEnabled\": ").Append(settings.HardwareAccelerationEnabled ? "true" : "false").Append(",\n");
+            sb.Append("  \"zoomFactor\": ").Append(settings.ZoomFactor.ToString("0.####", CultureInfo.InvariantCulture)).Append(",\n");
+            sb.Append("  \"pdfPageSize\": \"").Append(settings.PdfPageSize.ToString()).Append("\",\n");
+            sb.Append("  \"pdfOrientation\": \"").Append(settings.PdfOrientation.ToString()).Append("\",\n");
+            sb.Append("  \"pdfMarginPreset\": \"").Append(settings.PdfMarginPreset.ToString()).Append("\",\n");
+            sb.Append("  \"pdfMarginTopMm\": ").Append(settings.PdfMarginTopMm.ToString("0.##", CultureInfo.InvariantCulture)).Append(",\n");
+            sb.Append("  \"pdfMarginBottomMm\": ").Append(settings.PdfMarginBottomMm.ToString("0.##", CultureInfo.InvariantCulture)).Append(",\n");
+            sb.Append("  \"pdfMarginLeftMm\": ").Append(settings.PdfMarginLeftMm.ToString("0.##", CultureInfo.InvariantCulture)).Append(",\n");
+            sb.Append("  \"pdfMarginRightMm\": ").Append(settings.PdfMarginRightMm.ToString("0.##", CultureInfo.InvariantCulture)).Append(",\n");
+            sb.Append("  \"pdfPrintBackgrounds\": ").Append(settings.PdfPrintBackgrounds ? "true" : "false").Append(",\n");
+            sb.Append("  \"pdfPrintHeaderAndFooter\": ").Append(settings.PdfPrintHeaderAndFooter ? "true" : "false").Append("\n");
             sb.Append("}");
             return sb.ToString();
         }
@@ -244,9 +477,66 @@ namespace NppOmniMark.Core.Configuration
             if (TryExtractBoolean(json, "autoOpenOnMarkdownFiles", out bool autoOpen))
                 settings.AutoOpenOnMarkdownFiles = autoOpen;
 
+            if (TryExtractBoolean(json, "hardwareAccelerationEnabled", out bool hwAccel))
+                settings.HardwareAccelerationEnabled = hwAccel;
+
             if (TryExtractDouble(json, "zoomFactor", out double zoom))
                 settings.ZoomFactor = zoom;
 
+            if (TryExtractString(json, "pdfPageSize", out string pageSizeStr) &&
+                Enum.TryParse(pageSizeStr, ignoreCase: true, out PdfPageSize pageSize))
+            {
+                settings.PdfPageSize = pageSize;
+            }
+
+            if (TryExtractString(json, "pdfOrientation", out string orientationStr) &&
+                Enum.TryParse(orientationStr, ignoreCase: true, out PdfPageOrientation orientation))
+            {
+                settings.PdfOrientation = orientation;
+            }
+
+            if (TryExtractString(json, "pdfMarginPreset", out string presetStr) &&
+                Enum.TryParse(presetStr, ignoreCase: true, out PdfMarginPreset marginPreset))
+            {
+                settings.PdfMarginPreset = marginPreset;
+            }
+
+            if (TryExtractDouble(json, "pdfMarginTopMm", out double topMm))
+                settings.PdfMarginTopMm = topMm;
+
+            if (TryExtractDouble(json, "pdfMarginBottomMm", out double bottomMm))
+                settings.PdfMarginBottomMm = bottomMm;
+
+            if (TryExtractDouble(json, "pdfMarginLeftMm", out double leftMm))
+                settings.PdfMarginLeftMm = leftMm;
+
+            if (TryExtractDouble(json, "pdfMarginRightMm", out double rightMm))
+                settings.PdfMarginRightMm = rightMm;
+
+            if (TryExtractBoolean(json, "pdfPrintBackgrounds", out bool printBg))
+                settings.PdfPrintBackgrounds = printBg;
+
+            if (TryExtractBoolean(json, "pdfPrintHeaderAndFooter", out bool printHf))
+                settings.PdfPrintHeaderAndFooter = printHf;
+
+            return true;
+        }
+
+        private static bool TryExtractString(string json, string propertyName, out string value)
+        {
+            value = string.Empty;
+            if (!TryLocatePropertyValue(json, propertyName, out int index))
+                return false;
+
+            if (index >= json.Length || json[index] != '"')
+                return false;
+
+            int start = index + 1;
+            int end = json.IndexOf('"', start);
+            if (end < 0)
+                return false;
+
+            value = json.Substring(start, end - start);
             return true;
         }
 

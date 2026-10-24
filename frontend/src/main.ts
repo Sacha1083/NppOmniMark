@@ -4,7 +4,8 @@ import './styles/main.css';
 import {
     postHostMessage,
     type HostToWebViewMessage,
-    type RenderMarkdownPayload
+    type RenderMarkdownPayload,
+    type SyncScrollPayload
 } from './types/ipc';
 import { MarkdownEngine } from './parser/markdownEngine';
 import { getKatexCacheStats } from './parser/katexPlugin';
@@ -52,6 +53,8 @@ class PreviewApplication {
     private readonly previewContent: HTMLElement;
 
     private lastRenderPayload: RenderMarkdownPayload | null = null;
+    private pendingScrollPayload: SyncScrollPayload | null = null;
+    private scrollSyncRafId: number | null = null;
 
     public constructor() {
         this.hudBar = this.requireElement<HTMLElement>('diagnostic-hud');
@@ -246,13 +249,7 @@ class PreviewApplication {
 
                 case 'SYNC_SCROLL':
                     if (message.payload) {
-                        this.hudLines.textContent = String(message.payload.totalLines);
-                        this.hudCaret.textContent = String(message.payload.caretLine + 1);
-                        this.scrollSync.highlightCaretLine(message.payload.caretLine);
-                        this.scrollSync.scrollToLogicalLine(
-                            message.payload.firstVisibleLine,
-                            message.payload.totalLines
-                        );
+                        this.scheduleSyncScroll(message.payload);
                     }
                     break;
 
@@ -341,8 +338,46 @@ class PreviewApplication {
         ].join('\n');
     }
 
+    private scheduleSyncScroll(payload: SyncScrollPayload): void {
+        this.pendingScrollPayload = payload;
+        if (this.scrollSyncRafId !== null) {
+            return;
+        }
+
+        this.scrollSyncRafId = window.requestAnimationFrame(() => {
+            this.scrollSyncRafId = null;
+            const latest = this.pendingScrollPayload;
+            this.pendingScrollPayload = null;
+            if (!latest) {
+                return;
+            }
+
+            // 1. Perform DOM geometry reads and scroll first while layout is clean (avoids forced reflow)
+            this.scrollSync.scrollToLogicalLine(latest.firstVisibleLine, latest.totalLines);
+
+            // 2. Apply DOM mutations (caret class & HUD counters) after layout reads
+            this.scrollSync.highlightCaretLine(latest.caretLine);
+
+            const nextLines = String(latest.totalLines);
+            if (this.hudLines.textContent !== nextLines) {
+                this.hudLines.textContent = nextLines;
+            }
+
+            const nextCaret = String(latest.caretLine + 1);
+            if (this.hudCaret.textContent !== nextCaret) {
+                this.hudCaret.textContent = nextCaret;
+            }
+        });
+    }
+
     private handleRenderMarkdown(payload: RenderMarkdownPayload): void {
         this.lastRenderPayload = payload;
+
+        if (this.scrollSyncRafId !== null) {
+            window.cancelAnimationFrame(this.scrollSyncRafId);
+            this.scrollSyncRafId = null;
+            this.pendingScrollPayload = null;
+        }
 
         const startTime = performance.now();
         const workspaceUrl = payload.workspaceBaseUrl || 'https://npp-workspace.local/';
@@ -357,8 +392,9 @@ class PreviewApplication {
         this.truncationAlert.classList.toggle('visible', Boolean(payload.isTruncated));
 
         this.scrollSync.invalidateLineMap();
-        this.scrollSync.highlightCaretLine(payload.caretLine);
+        // Perform layout reads and scroll BEFORE mutating caret classes or HUD text
         this.scrollSync.scrollToLogicalLine(payload.firstVisibleLine, payload.totalLines);
+        this.scrollSync.highlightCaretLine(payload.caretLine);
 
         // Update HUD telemetry
         const fileName = extractFileName(payload.filePath);

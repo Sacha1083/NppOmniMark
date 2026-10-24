@@ -23,10 +23,18 @@ export type PreviewScrolledCallback = (logicalLine: number) => void;
 const PROGRAMMATIC_SCROLL_LOCK_MS = 150;
 
 /**
+ * Minimum interval in milliseconds between consecutive outgoing `PREVIEW_SCROLLED`
+ * IPC messages during continuous high-frequency wheel/trackpad scrolling.
+ * Prevents flooding the main Notepad++ UI thread with synchronous Scintilla redraws.
+ */
+const OUTGOING_SCROLL_THROTTLE_MS = 32;
+
+/**
  * High-precision mathematical scroll synchronization controller between Scintilla
  * logical document lines and the variable-height WebView2 DOM viewport.
  *
- * Uses O(log N) binary search and piecewise linear interpolation in both directions.
+ * Uses O(log N) binary search, top-level spatial coarsening, and piecewise linear
+ * interpolation in both directions.
  */
 export class ScrollSyncController {
     private readonly viewport: HTMLElement;
@@ -34,10 +42,14 @@ export class ScrollSyncController {
     private readonly onPreviewScrolled: PreviewScrolledCallback;
 
     private blocks: MappedBlockEntry[] = [];
+    private scrollBlocks: MappedBlockEntry[] = [];
     private geometryDirty = true;
     private programmaticLockUntil = 0;
     private rafPending = false;
     private lastReportedLine = -1;
+    private lastOutgoingEmitTime = -1000;
+    private trailingEmitTimer: number | null = null;
+    private pendingOutgoingLine = -1;
     private lastTargetLine = 0;
     private lastTotalLines = 1;
     private activeCursorElement: HTMLElement | null = null;
@@ -63,10 +75,15 @@ export class ScrollSyncController {
     /**
      * Scans the preview DOM for all `[data-line-start]` blocks and rebuilds
      * the sorted index used for O(log N) binary search.
+     *
+     * Separates the full element list (`this.blocks`, used for fine-grained caret highlighting
+     * without pixel measurements) from top-level non-overlapping layout blocks (`this.scrollBlocks`,
+     * used for fast vertical geometry measurement and scroll interpolation).
      */
     public invalidateLineMap(): void {
         const nodeList = this.contentRoot.querySelectorAll<HTMLElement>('[data-line-start]');
         const collected: MappedBlockEntry[] = [];
+        const topLevelCollected: MappedBlockEntry[] = [];
 
         for (let i = 0; i < nodeList.length; i++) {
             const el = nodeList[i];
@@ -83,13 +100,19 @@ export class ScrollSyncController {
                 continue;
             }
 
-            collected.push({
+            const entry: MappedBlockEntry = {
                 element: el,
                 lineStart,
                 lineEnd: Math.max(lineStart + 1, Number.isNaN(lineEnd) ? lineStart + 1 : lineEnd),
                 offsetTop: 0,
                 height: 0
-            });
+            };
+
+            collected.push(entry);
+
+            if (el.parentElement === this.contentRoot) {
+                topLevelCollected.push(entry);
+            }
         }
 
         // Ensure ascending order by lineStart; for nested blocks starting on the same line
@@ -102,7 +125,10 @@ export class ScrollSyncController {
             return (b.lineEnd - b.lineStart) - (a.lineEnd - a.lineStart);
         });
 
+        topLevelCollected.sort((a, b) => a.lineStart - b.lineStart);
+
         this.blocks = collected;
+        this.scrollBlocks = topLevelCollected.length > 0 ? topLevelCollected : collected;
         this.geometryDirty = true;
     }
 
@@ -112,7 +138,7 @@ export class ScrollSyncController {
      */
     public refreshGeometry(reapplyLastScroll = false): void {
         this.geometryDirty = true;
-        if (reapplyLastScroll && this.blocks.length > 0) {
+        if (reapplyLastScroll && this.scrollBlocks.length > 0) {
             this.scrollToLogicalLine(this.lastTargetLine, this.lastTotalLines);
         }
     }
@@ -147,7 +173,7 @@ export class ScrollSyncController {
 
         this.ensureGeometryMeasured();
 
-        if (this.blocks.length === 0) {
+        if (this.scrollBlocks.length === 0) {
             const proportionalRatio = clampedLine / Math.max(1, safeTotalLines - 1);
             this.applyProgrammaticScrollTop(proportionalRatio * maxScrollTop);
             return;
@@ -225,6 +251,10 @@ export class ScrollSyncController {
     public dispose(): void {
         this.viewport.removeEventListener('scroll', this.handleViewportScroll);
         this.resizeObserver.disconnect();
+        if (this.trailingEmitTimer !== null) {
+            window.clearTimeout(this.trailingEmitTimer);
+            this.trailingEmitTimer = null;
+        }
         this.clearActiveCursorElement();
     }
 
@@ -243,19 +273,40 @@ export class ScrollSyncController {
         this.viewport.scrollTop = targetTop;
     }
 
+    /**
+     * Measures vertical geometry of top-level layout blocks (`this.scrollBlocks`).
+     *
+     * Fast path (real browser): reads primitive `offsetTop` and `offsetHeight` properties directly
+     * without allocating `DOMRect` objects or computing viewport transformation matrices.
+     * Fallback path (test DOM environments where `offsetHeight === 0`): uses `getBoundingClientRect()`.
+     */
     private ensureGeometryMeasured(): void {
-        if (!this.geometryDirty || this.blocks.length === 0) {
+        if (!this.geometryDirty || this.scrollBlocks.length === 0) {
             return;
         }
 
-        const viewportRect = this.viewport.getBoundingClientRect();
-        const currentScrollTop = this.viewport.scrollTop;
+        const blocks = this.scrollBlocks;
+        const count = blocks.length;
 
-        for (let i = 0; i < this.blocks.length; i++) {
-            const block = this.blocks[i];
-            const rect = block.element.getBoundingClientRect();
-            block.offsetTop = rect.top - viewportRect.top + currentScrollTop;
-            block.height = Math.max(1, rect.height);
+        // Fast path when real browser layout is active (`contentRoot.offsetHeight > 0`)
+        if (this.contentRoot.offsetHeight > 0) {
+            const rootOffsetTop = this.contentRoot.offsetTop;
+            for (let i = 0; i < count; i++) {
+                const block = blocks[i];
+                const el = block.element;
+                block.offsetTop = rootOffsetTop + el.offsetTop;
+                block.height = Math.max(1, el.offsetHeight);
+            }
+        } else {
+            const viewportRect = this.viewport.getBoundingClientRect();
+            const currentScrollTop = this.viewport.scrollTop;
+
+            for (let i = 0; i < count; i++) {
+                const block = blocks[i];
+                const rect = block.element.getBoundingClientRect();
+                block.offsetTop = rect.top - viewportRect.top + currentScrollTop;
+                block.height = Math.max(1, rect.height);
+            }
         }
 
         this.geometryDirty = false;
@@ -270,7 +321,7 @@ export class ScrollSyncController {
         totalLines: number,
         maxScrollTop: number
     ): number {
-        const blocks = this.blocks;
+        const blocks = this.scrollBlocks;
         const count = blocks.length;
 
         // Before the first mapped block
@@ -336,7 +387,7 @@ export class ScrollSyncController {
 
         this.ensureGeometryMeasured();
 
-        const blocks = this.blocks;
+        const blocks = this.scrollBlocks;
         const count = blocks.length;
         if (count === 0) {
             const maxScroll = Math.max(1, this.viewport.scrollHeight - this.viewport.clientHeight);
@@ -390,6 +441,39 @@ export class ScrollSyncController {
         return current.lineEnd;
     }
 
+    private emitPreviewScrolledThrottled(line: number): void {
+        const now = performance.now();
+        const elapsed = now - this.lastOutgoingEmitTime;
+
+        if (elapsed >= OUTGOING_SCROLL_THROTTLE_MS) {
+            if (this.trailingEmitTimer !== null) {
+                window.clearTimeout(this.trailingEmitTimer);
+                this.trailingEmitTimer = null;
+            }
+            this.lastOutgoingEmitTime = now;
+            this.lastReportedLine = line;
+            this.onPreviewScrolled(line);
+            return;
+        }
+
+        this.pendingOutgoingLine = line;
+        if (this.trailingEmitTimer === null) {
+            const delay = Math.max(8, OUTGOING_SCROLL_THROTTLE_MS - elapsed);
+            this.trailingEmitTimer = window.setTimeout(() => {
+                this.trailingEmitTimer = null;
+                if (performance.now() < this.programmaticLockUntil) {
+                    return;
+                }
+                const targetLine = this.pendingOutgoingLine;
+                if (targetLine >= 0 && targetLine !== this.lastReportedLine) {
+                    this.lastOutgoingEmitTime = performance.now();
+                    this.lastReportedLine = targetLine;
+                    this.onPreviewScrolled(targetLine);
+                }
+            }, delay);
+        }
+    }
+
     private readonly handleViewportScroll = (): void => {
         if (performance.now() < this.programmaticLockUntil) {
             return;
@@ -409,8 +493,7 @@ export class ScrollSyncController {
 
             const line = this.computeLogicalLineFromScrollTop(this.viewport.scrollTop);
             if (line >= 0 && line !== this.lastReportedLine) {
-                this.lastReportedLine = line;
-                this.onPreviewScrolled(line);
+                this.emitPreviewScrolledThrottled(line);
             }
         });
     };

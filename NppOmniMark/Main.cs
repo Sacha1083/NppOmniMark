@@ -24,9 +24,10 @@ namespace NppOmniMark
         private const int CmdTogglePreview = 0;
         private const int CmdSyncScroll = 1;
         private const int CmdAutoOpenMarkdown = 2;
-        private const int CmdExportPdf = 3;
-        private const int CmdExportHtml = 4;
-        private const int CmdOpenDevTools = 5;
+        private const int CmdHardwareAcceleration = 3;
+        private const int CmdExportPdf = 4;
+        private const int CmdExportHtml = 5;
+        private const int CmdOpenDevTools = 6;
 
         private static ScintillaGateway _editorGateway;
         private static PreviewDockingForm _dockingForm;
@@ -72,7 +73,15 @@ namespace NppOmniMark
                 new ShortcutKey(false, false, false, Keys.None),
                 _settings.AutoOpenOnMarkdownFiles);
 
-            // Command 3: Export to PDF...
+            // Command 3: Enable GPU Hardware Acceleration
+            PluginBase.SetCommand(
+                CmdHardwareAcceleration,
+                "Enable GPU Acceleration",
+                ToggleHardwareAcceleration,
+                new ShortcutKey(false, false, false, Keys.None),
+                _settings.HardwareAccelerationEnabled);
+
+            // Command 4: Export to PDF...
             PluginBase.SetCommand(
                 CmdExportPdf,
                 "Export to PDF...",
@@ -80,7 +89,7 @@ namespace NppOmniMark
                 new ShortcutKey(false, false, false, Keys.None),
                 false);
 
-            // Command 4: Export to HTML...
+            // Command 5: Export to HTML...
             PluginBase.SetCommand(
                 CmdExportHtml,
                 "Export to HTML...",
@@ -88,7 +97,7 @@ namespace NppOmniMark
                 new ShortcutKey(false, false, false, Keys.None),
                 false);
 
-            // Command 5: Open Chromium DevTools (Debug)
+            // Command 6: Open Chromium DevTools (Debug)
             PluginBase.SetCommand(
                 CmdOpenDevTools,
                 "Open DevTools (Debug)",
@@ -273,6 +282,35 @@ namespace NppOmniMark
         }
 
         /// <summary>
+        /// Toggles GPU hardware acceleration for the WebView2 runtime (<c>--disable-gpu</c>) and persists the setting.
+        /// </summary>
+        public static void ToggleHardwareAcceleration()
+        {
+            if (_settings == null)
+                return;
+
+            _settings.HardwareAccelerationEnabled = !_settings.HardwareAccelerationEnabled;
+            Win32.SendMessage(
+                PluginBase.nppData._nppHandle,
+                (uint)NppMsg.NPPM_SETMENUITEMCHECK,
+                PluginBase._funcItems.Items[CmdHardwareAcceleration]._cmdID,
+                _settings.HardwareAccelerationEnabled ? 1 : 0);
+
+            _settings.Save();
+
+            if (_dockingForm != null && !_dockingForm.IsDisposed)
+            {
+                string stateText = _settings.HardwareAccelerationEnabled ? "activado" : "desactivado";
+                MessageBox.Show(
+                    "La aceleración por hardware (GPU) se ha " + stateText + ".\r\n\r\n" +
+                    "El cambio se aplicará la próxima vez que inicies Notepad++.",
+                    PluginName,
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+            }
+        }
+
+        /// <summary>
         /// Exports the active Markdown preview to a PDF document via <c>CoreWebView2.PrintToPdfAsync</c>.
         /// </summary>
         public static void ExportToPdf()
@@ -381,7 +419,7 @@ namespace NppOmniMark
                 _settings = PluginSettings.Load(_editorGateway.GetPluginsConfigDirectory());
             }
 
-            _dockingForm = new PreviewDockingForm(_editorGateway);
+            _dockingForm = new PreviewDockingForm(_editorGateway, _settings);
             _coordinator = new PreviewCoordinator(_editorGateway, _dockingForm);
 
             _dockingForm.OnWebViewReady += (_, __) =>

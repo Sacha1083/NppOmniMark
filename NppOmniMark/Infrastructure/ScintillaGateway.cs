@@ -210,7 +210,11 @@ namespace NppOmniMark.Infrastructure
 
             // Convert logical document line to visible display line (accounting for code folds)
             IntPtr displayLine = Win32.SendMessage(scintillaHandle, SCI_VISIBLEFROMDOCLINE, (IntPtr)logicalLine, IntPtr.Zero);
-            Win32.SendMessage(scintillaHandle, SCI_SETFIRSTVISIBLELINE, displayLine, IntPtr.Zero);
+            IntPtr currentFirstVisible = Win32.SendMessage(scintillaHandle, SCI_GETFIRSTVISIBLELINE, IntPtr.Zero, IntPtr.Zero);
+            if (currentFirstVisible != displayLine)
+            {
+                Win32.SendMessage(scintillaHandle, SCI_SETFIRSTVISIBLELINE, displayLine, IntPtr.Zero);
+            }
         }
     }
 }

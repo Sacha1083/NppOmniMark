@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Drawing;
 using System.IO;
 using System.Reflection;
 using System.Text;
@@ -9,6 +10,7 @@ using Kbg.NppPluginNET.PluginInfrastructure;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 using NppOmniMark.Core.Abstractions;
+using NppOmniMark.Core.Configuration;
 using NppOmniMark.Core.Diagnostics;
 using NppOmniMark.Core.Models;
 
@@ -22,7 +24,13 @@ namespace NppOmniMark.UI
     public sealed class PreviewDockingForm : Form, IPreviewRenderer
     {
         private readonly IEditorGateway _editorGateway;
+        private readonly PluginSettings _settings;
         private readonly WebView2 _webView;
+        private readonly Panel _splashPanel;
+        private readonly Label _splashTitleLabel;
+        private readonly Label _splashSubtitleLabel;
+        private readonly ProgressBar _splashProgressBar;
+        private Timer _splashDismissTimer;
         private bool _isReady;
         private long _messageSequence;
         private bool _isInitializing;
@@ -56,9 +64,11 @@ namespace NppOmniMark.UI
         /// Initializes a new instance of <see cref="PreviewDockingForm"/>.
         /// </summary>
         /// <param name="editorGateway">Gateway for editor state, config directory, and theme querying.</param>
-        public PreviewDockingForm(IEditorGateway editorGateway)
+        /// <param name="settings">Optional persistent settings instance for PDF export options.</param>
+        public PreviewDockingForm(IEditorGateway editorGateway, PluginSettings settings = null)
         {
             _editorGateway = editorGateway ?? throw new ArgumentNullException(nameof(editorGateway));
+            _settings = settings ?? PluginSettings.Load(_editorGateway.GetPluginsConfigDirectory());
 
             // Configure Form for Notepad++ Docking Manager
             FormBorderStyle = FormBorderStyle.None;
@@ -67,14 +77,105 @@ namespace NppOmniMark.UI
             ShowInTaskbar = false;
             Text = "Markdown Live Preview";
 
+            Color initialBg = Color.FromArgb(30, 30, 30);
+            Color initialFg = Color.FromArgb(212, 212, 212);
+            Color initialMuted = Color.FromArgb(133, 133, 133);
+
+            try
+            {
+                EditorTheme initialTheme = _editorGateway.GetCurrentEditorTheme();
+                if (initialTheme != null)
+                {
+                    initialBg = Color.FromArgb(initialTheme.EditorBackground.R, initialTheme.EditorBackground.G, initialTheme.EditorBackground.B);
+                    initialFg = Color.FromArgb(initialTheme.EditorForeground.R, initialTheme.EditorForeground.G, initialTheme.EditorForeground.B);
+                    initialMuted = Color.FromArgb(initialTheme.MutedText.R, initialTheme.MutedText.G, initialTheme.MutedText.B);
+                }
+            }
+            catch
+            {
+                // Use fallback dark palette if editor handles are not yet available
+            }
+
+            BackColor = initialBg;
+
             // Initialize WinForms WebView2 control
             _webView = new WebView2
             {
                 Dock = DockStyle.Fill,
-                DefaultBackgroundColor = System.Drawing.Color.FromArgb(30, 30, 30)
+                DefaultBackgroundColor = initialBg
             };
 
+            // Initialize native WinForms splash overlay so cold start has 0ms visual feedback
+            _splashPanel = new Panel
+            {
+                Dock = DockStyle.Fill,
+                BackColor = initialBg,
+                Visible = true
+            };
+
+            var centerGrid = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 3,
+                RowCount = 3,
+                BackColor = Color.Transparent
+            };
+            centerGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            centerGrid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            centerGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            centerGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
+            centerGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            centerGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
+
+            var stackPanel = new FlowLayoutPanel
+            {
+                FlowDirection = FlowDirection.TopDown,
+                AutoSize = true,
+                WrapContents = false,
+                BackColor = Color.Transparent,
+                Padding = new Padding(16)
+            };
+
+            _splashTitleLabel = new Label
+            {
+                Text = "Cargando WebView2...",
+                Font = new Font("Segoe UI", 11F, FontStyle.Bold, GraphicsUnit.Point),
+                ForeColor = initialFg,
+                AutoSize = true,
+                Anchor = AnchorStyles.None,
+                TextAlign = ContentAlignment.MiddleCenter,
+                Margin = new Padding(0, 0, 0, 6)
+            };
+
+            _splashSubtitleLabel = new Label
+            {
+                Text = "Iniciando motor de previsualización...",
+                Font = new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point),
+                ForeColor = initialMuted,
+                AutoSize = true,
+                Anchor = AnchorStyles.None,
+                TextAlign = ContentAlignment.MiddleCenter,
+                Margin = new Padding(0, 0, 0, 14)
+            };
+
+            _splashProgressBar = new ProgressBar
+            {
+                Style = ProgressBarStyle.Marquee,
+                MarqueeAnimationSpeed = 25,
+                Size = new Size(220, 6),
+                Anchor = AnchorStyles.None,
+                Margin = new Padding(0, 2, 0, 0)
+            };
+
+            stackPanel.Controls.Add(_splashTitleLabel);
+            stackPanel.Controls.Add(_splashSubtitleLabel);
+            stackPanel.Controls.Add(_splashProgressBar);
+            centerGrid.Controls.Add(stackPanel, 1, 1);
+            _splashPanel.Controls.Add(centerGrid);
+
             Controls.Add(_webView);
+            Controls.Add(_splashPanel);
+            _splashPanel.BringToFront();
         }
 
         /// <inheritdoc />
@@ -92,11 +193,21 @@ namespace NppOmniMark.UI
                 // 2. Configure dedicated User Data Folder (EBWebView) inside %APPDATA%\Notepad++\plugins\config\NppOmniMark
                 string udfPath = ResolveUserDataFolder();
 
-                // 3. Create isolated CoreWebView2Environment
+                // 3. Create isolated CoreWebView2Environment (applying GPU acceleration preference)
+                CoreWebView2EnvironmentOptions envOptions = null;
+                if (_settings != null && !_settings.HardwareAccelerationEnabled)
+                {
+                    envOptions = new CoreWebView2EnvironmentOptions
+                    {
+                        AdditionalBrowserArguments = "--disable-gpu"
+                    };
+                    PluginLog.Info("GPU hardware acceleration disabled via settings (--disable-gpu).");
+                }
+
                 CoreWebView2Environment env = await CoreWebView2Environment.CreateAsync(
                     browserExecutableFolder: null,
                     userDataFolder: udfPath,
-                    options: null).ConfigureAwait(true);
+                    options: envOptions).ConfigureAwait(true);
 
                 // 4. Initialize CoreWebView2 on the WinForms control
                 await _webView.EnsureCoreWebView2Async(env).ConfigureAwait(true);
@@ -161,6 +272,8 @@ namespace NppOmniMark.UI
                 double sentAt = FastJsonSerializer.GetUnixTimeMilliseconds();
                 string json = FastJsonSerializer.SerializeRenderMarkdown(payload, seq, sentAt);
                 _webView.CoreWebView2.PostWebMessageAsJson(json);
+
+                ScheduleDismissSplashOverlay();
             }
             catch (Exception ex)
             {
@@ -190,6 +303,25 @@ namespace NppOmniMark.UI
         /// <inheritdoc />
         public void SendThemeUpdate(EditorTheme theme)
         {
+            if (theme != null && !_isDisposed)
+            {
+                Color bg = Color.FromArgb(theme.EditorBackground.R, theme.EditorBackground.G, theme.EditorBackground.B);
+                Color fg = Color.FromArgb(theme.EditorForeground.R, theme.EditorForeground.G, theme.EditorForeground.B);
+                Color muted = Color.FromArgb(theme.MutedText.R, theme.MutedText.G, theme.MutedText.B);
+
+                BackColor = bg;
+                if (_webView != null)
+                {
+                    _webView.DefaultBackgroundColor = bg;
+                }
+                if (_splashPanel != null)
+                {
+                    _splashPanel.BackColor = bg;
+                    _splashTitleLabel.ForeColor = fg;
+                    _splashSubtitleLabel.ForeColor = muted;
+                }
+            }
+
             if (!IsReady || theme == null)
                 return;
 
@@ -267,6 +399,22 @@ namespace NppOmniMark.UI
 
             try
             {
+                bool openBrowserPreview = false;
+                using (var optionsDialog = new PdfExportOptionsDialog(_settings))
+                {
+                    if (optionsDialog.ShowDialog(this) != DialogResult.OK)
+                        return false;
+
+                    _settings.Save();
+                    openBrowserPreview = optionsDialog.OpenBrowserPrintPreviewRequested;
+                }
+
+                if (openBrowserPreview)
+                {
+                    _webView.CoreWebView2.ShowPrintUI(CoreWebView2PrintDialogKind.Browser);
+                    return true;
+                }
+
                 string sourcePath = string.IsNullOrWhiteSpace(suggestedSourcePath)
                     ? _editorGateway.GetCurrentDocumentMetadata().FilePath
                     : suggestedSourcePath;
@@ -277,12 +425,25 @@ namespace NppOmniMark.UI
                         return false;
 
                     CoreWebView2PrintSettings printSettings = _webView.CoreWebView2.Environment.CreatePrintSettings();
-                    printSettings.ShouldPrintBackgrounds = true;
-                    printSettings.ShouldPrintHeaderAndFooter = false;
-                    printSettings.MarginTop = 0.4;
-                    printSettings.MarginBottom = 0.4;
-                    printSettings.MarginLeft = 0.4;
-                    printSettings.MarginRight = 0.4;
+
+                    _settings.GetPageDimensionsInInches(out double pageWidthInches, out double pageHeightInches);
+                    _settings.GetEffectiveMarginsInInches(
+                        out double marginTopInches,
+                        out double marginBottomInches,
+                        out double marginLeftInches,
+                        out double marginRightInches);
+
+                    printSettings.PageWidth = pageWidthInches;
+                    printSettings.PageHeight = pageHeightInches;
+                    printSettings.Orientation = _settings.PdfOrientation == PdfPageOrientation.Landscape
+                        ? CoreWebView2PrintOrientation.Landscape
+                        : CoreWebView2PrintOrientation.Portrait;
+                    printSettings.MarginTop = marginTopInches;
+                    printSettings.MarginBottom = marginBottomInches;
+                    printSettings.MarginLeft = marginLeftInches;
+                    printSettings.MarginRight = marginRightInches;
+                    printSettings.ShouldPrintBackgrounds = _settings.PdfPrintBackgrounds;
+                    printSettings.ShouldPrintHeaderAndFooter = _settings.PdfPrintHeaderAndFooter;
 
                     bool succeeded = await _webView.CoreWebView2.PrintToPdfAsync(dialog.FileName, printSettings).ConfigureAwait(true);
                     if (succeeded)
@@ -438,6 +599,7 @@ namespace NppOmniMark.UI
                     case IncomingMessageKind.WebViewReady:
                         _isReady = true;
                         OnWebViewReady?.Invoke(this, EventArgs.Empty);
+                        ScheduleDismissSplashOverlay();
                         break;
 
                     case IncomingMessageKind.PreviewScrolled:
@@ -592,6 +754,37 @@ namespace NppOmniMark.UI
             }
         }
 
+        private void ScheduleDismissSplashOverlay()
+        {
+            if (_isDisposed || _splashPanel == null || !_splashPanel.Visible)
+                return;
+
+            if (_splashDismissTimer != null)
+                return;
+
+            _splashDismissTimer = new Timer
+            {
+                Interval = 35
+            };
+            _splashDismissTimer.Tick += (_, __) =>
+            {
+                if (_splashDismissTimer != null)
+                {
+                    _splashDismissTimer.Stop();
+                    _splashDismissTimer.Dispose();
+                    _splashDismissTimer = null;
+                }
+
+                if (!_isDisposed && _splashPanel != null && _splashPanel.Visible)
+                {
+                    _splashProgressBar.Style = ProgressBarStyle.Blocks;
+                    _splashPanel.Visible = false;
+                    _splashPanel.SendToBack();
+                }
+            };
+            _splashDismissTimer.Start();
+        }
+
         /// <inheritdoc />
         protected override void Dispose(bool disposing)
         {
@@ -602,6 +795,18 @@ namespace NppOmniMark.UI
 
                 if (disposing)
                 {
+                    if (_splashDismissTimer != null)
+                    {
+                        _splashDismissTimer.Stop();
+                        _splashDismissTimer.Dispose();
+                        _splashDismissTimer = null;
+                    }
+
+                    if (_splashPanel != null)
+                    {
+                        _splashPanel.Dispose();
+                    }
+
                     if (_webView != null)
                     {
                         _webView.ZoomFactorChanged -= HandleZoomFactorChanged;

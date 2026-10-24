@@ -190,4 +190,50 @@ describe('ScrollSyncController (Binary Search & Piecewise Linear Interpolation)'
 
         controller.dispose();
     });
+
+    it('uses fast offsetTop/offsetHeight on top-level blocks while preserving nested block caret highlighting', () => {
+        const viewport = document.createElement('main');
+        const contentRoot = document.createElement('article');
+        viewport.appendChild(contentRoot);
+
+        Object.defineProperty(viewport, 'scrollHeight', { value: 3000, configurable: true });
+        Object.defineProperty(viewport, 'clientHeight', { value: 600, configurable: true });
+        Object.defineProperty(contentRoot, 'offsetTop', { value: 20, configurable: true });
+        Object.defineProperty(contentRoot, 'offsetHeight', { value: 2800, configurable: true });
+
+        // Top-level table wrapper spanning lines [10, 50) at offsetTop=400, offsetHeight=800
+        const tableWrapper = document.createElement('div');
+        tableWrapper.setAttribute('data-line-start', '10');
+        tableWrapper.setAttribute('data-line-end', '50');
+        Object.defineProperty(tableWrapper, 'offsetTop', { value: 400, configurable: true });
+        Object.defineProperty(tableWrapper, 'offsetHeight', { value: 800, configurable: true });
+
+        // Nested row spanning lines [20, 21) whose getBoundingClientRect must NEVER be called
+        const nestedRow = document.createElement('tr');
+        nestedRow.setAttribute('data-line-start', '20');
+        nestedRow.setAttribute('data-line-end', '21');
+        let nestedBoundingRectCalled = false;
+        nestedRow.getBoundingClientRect = () => {
+            nestedBoundingRectCalled = true;
+            throw new Error('getBoundingClientRect should not be called on nested rows');
+        };
+
+        tableWrapper.appendChild(nestedRow);
+        contentRoot.appendChild(tableWrapper);
+
+        const controller = new ScrollSyncController(viewport, contentRoot, () => {});
+        controller.invalidateLineMap();
+
+        // Scroll to line 30 (halfway through [10, 50) -> rootOffsetTop(20) + 400 + 0.5 * 800 = 820px)
+        controller.scrollToLogicalLine(30, 100);
+        expect(viewport.scrollTop).toBeCloseTo(820, 1);
+        expect(nestedBoundingRectCalled).toBe(false);
+
+        // Caret highlight on line 20 must still highlight the specific nested <tr>
+        controller.highlightCaretLine(20);
+        expect(nestedRow.classList.contains('active-cursor-block')).toBe(true);
+        expect(tableWrapper.classList.contains('active-cursor-block')).toBe(false);
+
+        controller.dispose();
+    });
 });

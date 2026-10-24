@@ -21,6 +21,9 @@ namespace NppOmniMark.Core.Pipeline
 
         private int _lastPreviewScrollTick;
         private int _lastEditorScrollTick;
+        private long _lastSyncedFirstVisibleLine = -1;
+        private long _lastSyncedCaretLine = -1;
+        private long _lastSyncedTotalLines = -1;
         private string _lastMappedWorkspace = string.Empty;
         private bool _isDisposed;
 
@@ -83,9 +86,19 @@ namespace NppOmniMark.Core.Pipeline
             if (elapsed >= 0 && elapsed < ScrollExclusionWindowMs)
                 return;
 
-            _lastEditorScrollTick = now;
-
             DocumentMetadata metadata = _editorGateway.GetCurrentDocumentMetadata();
+            if (metadata.FirstVisibleLine == _lastSyncedFirstVisibleLine &&
+                metadata.CaretLine == _lastSyncedCaretLine &&
+                metadata.TotalLines == _lastSyncedTotalLines)
+            {
+                return;
+            }
+
+            _lastEditorScrollTick = now;
+            _lastSyncedFirstVisibleLine = metadata.FirstVisibleLine;
+            _lastSyncedCaretLine = metadata.CaretLine;
+            _lastSyncedTotalLines = metadata.TotalLines;
+
             var payload = new SyncScrollPayload(
                 metadata.FirstVisibleLine,
                 metadata.CaretLine,
@@ -148,6 +161,10 @@ namespace NppOmniMark.Core.Pipeline
 
             string workspaceUrl = metadata.HasBaseDirectory ? PreviewHosts.WorkspaceBaseUrl : string.Empty;
             var payload = new RenderMarkdownPayload(text, isTruncated, metadata, workspaceUrl, reason);
+
+            _lastSyncedFirstVisibleLine = -1;
+            _lastSyncedCaretLine = -1;
+            _lastSyncedTotalLines = -1;
 
             _previewRenderer.SendMarkdownUpdate(payload);
         }

@@ -17,8 +17,6 @@ const MAPPABLE_BLOCK_TOKENS = new Set<string>([
   'ordered_list_open',
   'list_item_open',
   'table_open',
-  'thead_open',
-  'tbody_open',
   'tr_open',
   'dl_open',
   'dt_open',

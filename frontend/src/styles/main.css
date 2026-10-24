@@ -231,6 +231,8 @@ body {
     overflow-x: hidden;
     position: relative;
     padding: 20px 26px 64px 26px;
+    overflow-anchor: none;
+    will-change: scroll-position;
 }
 
 #viewport-container::-webkit-scrollbar {
@@ -258,6 +260,7 @@ body {
    ========================================================================== */
 
 .markdown-body {
+    position: relative;
     max-width: 920px;
     margin: 0 auto;
     word-wrap: break-word;
@@ -342,6 +345,7 @@ body {
     background-color: var(--blockquote-bg);
     border-left: 4px solid var(--accent-color);
     border-radius: 0 4px 4px 0;
+    contain: layout style;
 }
 
 .markdown-body blockquote > :last-child {
@@ -399,7 +403,6 @@ body {
     box-shadow: var(--active-block-shadow);
     background-color: var(--active-block-bg);
     border-radius: 2px;
-    transition: background-color 90ms ease-out, box-shadow 90ms ease-out;
 }
 
 /* ==========================================================================
@@ -410,6 +413,7 @@ body {
     width: 100%;
     overflow-x: auto;
     margin-bottom: 16px;
+    contain: layout style;
 }
 
 .markdown-body table {
@@ -444,6 +448,7 @@ body {
     border-radius: 6px;
     overflow: hidden;
     background-color: var(--code-bg);
+    contain: layout style;
 }
 
 .code-block-header {
@@ -590,6 +595,7 @@ body {
     overflow-x: auto;
     overflow-y: hidden;
     text-align: center;
+    contain: layout style;
 }
 
 .katex-block-container .katex-display {
@@ -626,6 +632,7 @@ body {
     border-radius: 6px;
     background-color: var(--bg-secondary);
     overflow-x: auto;
+    contain: layout style;
 }
 
 .mermaid-svg-host {
