@@ -30,6 +30,14 @@ Tradicionalmente, la previsualización de Markdown en Notepad++ dependía de con
 - **Ejecución 100% offline (Air-Gapped):** Todas las fuentes matemáticas, scripts y estilos están incrustados localmente sin ninguna dependencia de CDNs externas.
 - **Localización nativa (12 Idiomas):** Soporte bilingüe y multilingüe integral con detección automática del idioma del sistema operativo en menús, ventanas y visor web.
 
+> [!TIP]
+> ### 💻 Requisitos del Sistema para Usuarios (Listo para usar)
+> **¿Solo quieres usar el plugin en Notepad++?** ¡**NO** necesitas instalar Node.js, npm ni ninguna herramienta de programación!
+> - **Sistema Operativo:** Windows 10 o Windows 11 (ediciones de 64 o 32 bits).
+> - **Microsoft Edge WebView2:** Ya viene preinstalado de fábrica en casi todos los ordenadores con Windows 10 y 11.
+>
+> En resumen: **Mientras tengas Windows en tu ordenador, NppOmniMark te va a funcionar de inmediato.** ¡Instalar y listo! *(Herramientas como Node.js y MSBuild solo son necesarias si vas a compilar el código fuente tú mismo).*
+
 ---
 
 ## 🛠️ Arquitectura del Sistema
@@ -214,12 +222,15 @@ Las preferencias se guardan automáticamente entre sesiones en:
 
 ---
 
-## 🚀 Guía Rápida y Desarrollo Local
+## 🚀 Desarrollo Local y Compilación desde Código Fuente
 
-### Requisitos Previos
-- **Windows 10 / 11** con [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/) (incluido de serie en Windows 10/11).
-- **Node.js 20+** y `npm`.
-- **JetBrains Rider**, **Visual Studio 2022** o **MSBuild** con el paquete de desarrollo **.NET Framework 4.8 / 4.8.1 Developer Pack**.
+> [!NOTE]
+> **Aviso para usuarios:** Esta sección está dirigida **exclusivamente** a desarrolladores que deseen modificar el código fuente y compilar el plugin por su cuenta. Los usuarios normales **no** necesitan instalar Node.js, npm ni Visual Studio para usar el plugin.
+
+### Requisitos Previos de Desarrollo (Solo para compilar desde el código fuente)
+- **Windows 10 / 11** con [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/).
+- **Node.js 20+** y `npm` *(únicamente para compilar los recursos estáticos del frontend)*.
+- **JetBrains Rider**, **Visual Studio 2022** o **MSBuild** con el paquete **.NET Framework 4.8 / 4.8.1 Developer Pack** *(únicamente para compilar la DLL en C#)*.
 - **NuGet CLI** (`nuget.exe` accesible en el PATH del sistema).
 
 ### 1. Compilar y Probar el Motor Frontend (`TypeScript + Vite`)

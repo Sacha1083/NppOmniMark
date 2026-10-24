@@ -30,6 +30,14 @@ For years, Markdown rendering in Notepad++ has relied either on antiquated `Syst
 - **100% Air-Gapped Execution:** Embeds all mathematical fonts, scripts, and stylesheets into local offline assets with zero external CDN dependencies.
 - **Native Localization (12 Languages):** Full bilingual & multilingual support with automatic OS language detection across menus, dialogs, and frontend elements.
 
+> [!TIP]
+> ### 💻 System Requirements for Users (Zero Extra Setup)
+> **Just want to use the plugin in Notepad++?** You do **NOT** need to install Node.js, npm, or any development tools!
+> - **Operating System:** Windows 10 or Windows 11 (64-bit or 32-bit).
+> - **WebView2 Runtime:** Included and preinstalled by default on Windows 10 and 11.
+>
+> In short: **As long as you have Windows installed on your PC, NppOmniMark will work out of the box.** Just install it and enjoy! *(Tools like Node.js and MSBuild are only needed if you plan to compile the source code yourself).*
+
 ---
 
 ## 🛠️ System Architecture
@@ -214,12 +222,15 @@ User preferences are persisted automatically across sessions in:
 
 ---
 
-## 🚀 Quick Start & Local Development
+## 🚀 Local Development & Building from Source
 
-### Prerequisites
-- **Windows 10 / 11** with [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/) (standard on Windows 10/11).
-- **Node.js 20+** and `npm`.
-- **JetBrains Rider**, **Visual Studio 2022**, or **MSBuild** with **.NET Framework 4.8 / 4.8.1 Developer Pack**.
+> [!NOTE]
+> **Notice for regular users:** This section is **only** for developers who want to modify the source code and compile the plugin themselves. Regular users do **not** need Node.js, npm, or Visual Studio to use the plugin.
+
+### Developer Prerequisites (Only for compiling from source)
+- **Windows 10 / 11** with [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/).
+- **Node.js 20+** and `npm` *(only required to build the offline frontend assets)*.
+- **JetBrains Rider**, **Visual Studio 2022**, or **MSBuild** with **.NET Framework 4.8 / 4.8.1 Developer Pack** *(only required to compile the C# host DLL)*.
 - **NuGet CLI** (`nuget.exe` in system PATH).
 
 ### 1. Build & Test the Frontend Engine (`TypeScript + Vite`)
