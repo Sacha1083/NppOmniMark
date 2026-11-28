@@ -7,12 +7,12 @@
 [![CI](https://github.com/Sacha1083/NppOmniMark/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Sacha1083/NppOmniMark/actions/workflows/ci.yml)
 [![Release Packaging](https://github.com/Sacha1083/NppOmniMark/actions/workflows/release.yml/badge.svg)](https://github.com/Sacha1083/NppOmniMark/actions/workflows/release.yml)
 [![Platform](https://img.shields.io/badge/Notepad%2B%2B-x64%20%7C%20x86-007ACC?logo=notepad%2B%2B&logoColor=white)](#-installation--deployment)
-[![Runtime](https://img.shields.io/badge/.NET%20Framework-4.8-512BD4?logo=dotnet&logoColor=white)](#-quick-start--local-development)
+[![Runtime](https://img.shields.io/badge/.NET%20Framework-4.8-512BD4?logo=dotnet&logoColor=white)](#-local-development--building-from-source)
 [![Engine](https://img.shields.io/badge/WebView2-Chromium%20Evergreen-0078D7?logo=microsoftedge&logoColor=white)](#-system-architecture)
-[![Frontend](https://img.shields.io/badge/Frontend-TypeScript%20%7C%20Vite-3178C6?logo=typescript&logoColor=white)](#-quick-start--local-development)
+[![Frontend](https://img.shields.io/badge/Frontend-TypeScript%20%7C%20Vite-3178C6?logo=typescript&logoColor=white)](#-local-development--building-from-source)
 [![Languages](https://img.shields.io/badge/Languages-12%20Locales%20Supported-orange)](#-multilingual-support--settings)
-[![Performance](https://img.shields.io/badge/Memory-Zero--LOH%20Allocations-success)](#1-zero-loh-scintilla-buffer-streaming-sci_getcharacterpointer)
-[![Privacy](https://img.shields.io/badge/Privacy-100%25%20Offline%20%7C%20Zero%20Telemetry-brightgreen)](#4-air-gapped-virtual-host-isolation--csp-security)
+[![Performance](https://img.shields.io/badge/Memory-Zero--LOH%20Allocations-success)](#-zero-loh-scintilla-buffer-streaming-sci_getcharacterpointer)
+[![Privacy](https://img.shields.io/badge/Privacy-100%25%20Offline%20%7C%20Zero%20Telemetry-brightgreen)](#-air-gapped-virtual-host-isolation--csp-security)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 
 ---
@@ -58,16 +58,16 @@ For years, Markdown rendering in Notepad++ has relied either on antiquated `Syst
    - **Adaptive Debouncer (`AdaptiveDebouncer`):** Dynamically scales latency thresholds according to buffer size (40 ms for $<1\text{k}$ lines, 120 ms for $1\text{k}-5\text{k}$ lines, 250 ms for $>5\text{k}$ lines) to prioritize editor keystroke responsiveness.
    - **Preview Coordinator (`PreviewCoordinator`):** Manages rendering state, enforces the strict 0.0% inactive CPU gate when the docking panel is hidden, and applies a 150 ms anti-rebound exclusion guard to prevent bidirectional scroll feedback loops.
    - **Fast JSON Serialization (`FastJsonSerializer`):** Zero-reflection manual JSON builder and lightweight scanner for high-speed IPC communication.
-   - **Docking Form (`PreviewDockingForm`):** Native Win32 docking panel housing Microsoft Edge WebView2, smooth cold-start splash overlay, HUD controls, and save dialogs.
+   - **Docking Form (`PreviewDockingForm`) & Export Service (`DocumentExportService`):** Native Win32 docking panel housing Microsoft Edge WebView2 and a smooth cold-start splash overlay, delegating interactive PDF/HTML save dialogs and file output to `DocumentExportService`.
    - **Modal Dialogs:** Dedicated `SettingsDialog` (language, scroll sync, GPU acceleration, DevTools), `PdfExportOptionsDialog` (page format, margins, background colors), and `AboutDialog` (metadata and repository link).
 
 2. **IPC Communication Channel (Chromium Bridge):**
-   - Direct asynchronous JSON messaging over `PostWebMessageAsJson` and `WebMessageReceived` with discrete contracts (`RENDER`, `SCROLL_TO_LINE`, `SET_THEME`, `SET_LANGUAGE`, `EXPORT_PDF`, `EXPORT_HTML`, `SET_HUD_VISIBILITY`).
+   - Direct asynchronous JSON messaging over `PostWebMessageAsJson` and `WebMessageReceived` with discrete contracts: Host → WebView2 (`RENDER_MD`, `SYNC_SCROLL`, `APPLY_THEME`, `REQUEST_HTML_EXPORT`, `SET_HUD_VISIBLE`, `SET_LANGUAGE`) and WebView2 → Host (`WEBVIEW_READY`, `PREVIEW_SCROLLED`, `OPEN_EXTERNAL_LINK`, `HTML_EXPORT_READY`, `EXPORT_PDF_REQUESTED`, `EXPORT_HTML_REQUESTED`, `HUD_VISIBILITY_CHANGED`).
 
 3. **Offline Frontend Engine (Chromium WebView2 / TypeScript / Vite):**
    - **Virtual Host Security Mapping:** `https://npp-markdown.local/` serves bundled scripts, styles, and KaTeX fonts. `https://npp-workspace.local/` resolves local relative image links without exposing the `file://` protocol.
    - **Markdown Parser (`markdown-it`):** Full GFM compliance, tables, task lists, and syntax highlighting via `highlight.js`.
-   - **Two-Tier LRU Memoization Cache:** 500 KaTeX math formula slots and 150 Mermaid SVG diagram slots keyed with 53-bit `cyrb53` deterministic hashes.
+   - **Lazy Mermaid & Two-Tier LRU Memoization Cache:** Mermaid is lazy-loaded on demand (`import('mermaid')`), backed by 500 KaTeX math formula slots and 150 Mermaid SVG diagram slots keyed with 53-bit `cyrb53` deterministic hashes.
    - **Incremental DOM Reconciler (`morphdom`):** Evaluates `data-render-hash` attributes to update only modified DOM subtrees in $O(1)$, eliminating layout flicker and retaining active text selections.
    - **Scroll Synchronization Controller (`ScrollSyncController`):** Computes sub-pixel layout anchors via `ResizeObserver` and piecewise linear interpolation to correlate asymmetric rendered heights with editor line positions.
 
@@ -120,16 +120,17 @@ For years, Markdown rendering in Notepad++ has relied either on antiquated `Syst
 
 ### 📊 Diagnostic HUD Bar & Real-Time Performance Telemetry
 - **Real-Time Instrumentation:** Collapsible telemetry bar integrated directly above the preview canvas showing:
-  - Active document path and total line count.
-  - Live caret position (`Line`, `Col`).
-  - Total rendering pipeline latency (in milliseconds).
-  - Current UI theme and status feedback.
-- **Quick Actions:** Single-click buttons for immediate **PDF** and **HTML** document generation.
+  - Active document filename (with full path tooltip) and total logical line count (`Lines`).
+  - Live editor caret line (`Ln`).
+  - Total rendering pipeline latency (`Render`, in milliseconds).
+  - Live **KaTeX** and **Mermaid** LRU cache hit rates and entry counts.
+  - Current UI theme polarity (`Dark`/`Light`).
+- **Quick Actions:** Single-click buttons for immediate **PDF** and **HTML** document generation, plus a **Hide/Show** toggle.
 
 ### 📄 Advanced Vector PDF & Standalone Single-File HTML Export
 - **Custom Page Setup & Margins:** Dedicated `PdfExportOptionsDialog` allows customizing paper sizes (A4, Letter, Legal, A3, A5), orientation (Portrait, Landscape), and margin presets (Standard 10 mm, Narrow 5 mm, Wide 20 mm, None 0 mm, or Custom mm).
 - **Print Backgrounds & Preview:** Options to print background colors (code blocks, quotes, tables), include headers/footers, or open the Chromium Browser Print Preview before saving.
-- **Self-Contained HTML Export:** Inlines all necessary CSS styles, SVG diagrams, and KaTeX HTML/MathML into a single standalone `.html` file viewable offline in any modern browser without external dependencies.
+- **Self-Contained HTML Export:** Inlines all necessary CSS styles, local `.woff2` KaTeX fonts, SVG diagrams, KaTeX HTML/MathML, and relative workspace images (`https://npp-workspace.local/...` embedded as `data:` URLs up to 5 MB) into a single standalone `.html` file viewable offline in any modern browser without external dependencies.
 
 ---
 
@@ -234,6 +235,10 @@ User preferences are persisted automatically across sessions in:
 - **JetBrains Rider**, **Visual Studio 2022**, or **MSBuild** *(targets `.NET Framework 4.8` using NuGet reference assemblies—no global `nuget.exe` required)*.
 
 ### 1. Lint, Test & Build the Frontend Engine (`TypeScript + Vite`)
+
+> [!IMPORTANT]
+> `NppOmniMark/assets/` is a generated build output and is not tracked in Git. Always run `npm run build` inside `frontend/` on a fresh clone before compiling the C# solution.
+
 ```powershell
 cd frontend
 npm ci
@@ -317,11 +322,14 @@ The test suite covers:
         ├── Microsoft.Web.WebView2.Core.dll
         ├── Microsoft.Web.WebView2.WinForms.dll
         ├── WebView2Loader.dll
+        ├── runtimes\
+        │   └── win-x64\native\WebView2Loader.dll   (or win-x86)
         └── assets\
             ├── index.html
             ├── bundles\
             │   ├── index.js
-            │   └── index.css
+            │   ├── index.css
+            │   └── *.js                            (lazy-loaded Mermaid chunks)
             └── fonts\
                 ├── KaTeX_Main-Regular.woff2
                 ├── KaTeX_Math-Italic.woff2

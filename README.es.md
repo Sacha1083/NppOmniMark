@@ -7,12 +7,12 @@
 [![CI](https://github.com/Sacha1083/NppOmniMark/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Sacha1083/NppOmniMark/actions/workflows/ci.yml)
 [![Release Packaging](https://github.com/Sacha1083/NppOmniMark/actions/workflows/release.yml/badge.svg)](https://github.com/Sacha1083/NppOmniMark/actions/workflows/release.yml)
 [![Platform](https://img.shields.io/badge/Notepad%2B%2B-x64%20%7C%20x86-007ACC?logo=notepad%2B%2B&logoColor=white)](#-instalación-y-despliegue)
-[![Runtime](https://img.shields.io/badge/.NET%20Framework-4.8-512BD4?logo=dotnet&logoColor=white)](#-guía-rápida-y-desarrollo-local)
+[![Runtime](https://img.shields.io/badge/.NET%20Framework-4.8-512BD4?logo=dotnet&logoColor=white)](#-desarrollo-local-y-compilación-desde-código-fuente)
 [![Engine](https://img.shields.io/badge/WebView2-Chromium%20Evergreen-0078D7?logo=microsoftedge&logoColor=white)](#-arquitectura-del-sistema)
-[![Frontend](https://img.shields.io/badge/Frontend-TypeScript%20%7C%20Vite-3178C6?logo=typescript&logoColor=white)](#-guía-rápida-y-desarrollo-local)
+[![Frontend](https://img.shields.io/badge/Frontend-TypeScript%20%7C%20Vite-3178C6?logo=typescript&logoColor=white)](#-desarrollo-local-y-compilación-desde-código-fuente)
 [![Idiomas](https://img.shields.io/badge/Idiomas-12%20Idiomas%20Disponibles-orange)](#-soporte-multilingüe-y-configuración)
-[![Performance](https://img.shields.io/badge/Memory-Zero--LOH%20Allocations-success)](#1-streaming-de-búfer-scintilla-zero-loh-sci_getcharacterpointer)
-[![Privacy](https://img.shields.io/badge/Privacy-100%25%20Offline%20%7C%20Zero%20Telemetry-brightgreen)](#4-aislamiento-virtual-host-air-gapped-y-seguridad-csp)
+[![Performance](https://img.shields.io/badge/Memory-Zero--LOH%20Allocations-success)](#-streaming-de-búfer-scintilla-zero-loh-sci_getcharacterpointer)
+[![Privacy](https://img.shields.io/badge/Privacy-100%25%20Offline%20%7C%20Zero%20Telemetry-brightgreen)](#-aislamiento-virtual-host-air-gapped-y-seguridad-csp)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 
 ---
@@ -58,16 +58,16 @@ Tradicionalmente, la previsualización de Markdown en Notepad++ dependía de con
    - **Debouncer Adaptativo (`AdaptiveDebouncer`):** Ajusta dinámicamente los intervalos de espera según el volumen de líneas del archivo (40 ms para $<1\text{k}$ líneas, 120 ms para $1\text{k}-5\text{k}$ líneas, 250 ms para $>5\text{k}$ líneas) priorizando siempre la fluidez de escritura en el editor.
    - **Coordinador de Vista Previa (`PreviewCoordinator`):** Controla el ciclo de vida de renderizado, bloquea el consumo de CPU al 0.0% estricto cuando el panel está oculto y aplica una guarda de exclusión antirrebote de 150 ms para impedir bucles infinitos de scroll.
    - **Serializador JSON Rápido (`FastJsonSerializer`):** Generador manual de JSON y escáner ultraligero sin reflexión para máxima velocidad en la mensajería IPC.
-   - **Ventana de Acoplamiento (`PreviewDockingForm`):** Formulario Win32 acoplable con WebView2, pantalla de carga suave (*splash overlay*) para evitar parpadeos negros al iniciar, barra de estado HUD y diálogos de guardado.
+   - **Ventana de Acoplamiento (`PreviewDockingForm`) y Servicio de Exportación (`DocumentExportService`):** Formulario Win32 acoplable con WebView2 y pantalla de carga suave (*splash overlay*) para evitar parpadeos al iniciar, delegando los diálogos de guardado y exportación PDF/HTML a `DocumentExportService`.
    - **Diálogos Modales:** Ventana de «Configuración...» (`SettingsDialog`), diálogo avanzado de «Exportar a PDF...» (`PdfExportOptionsDialog`) y ventana de «Acerca de...» (`AboutDialog`) con enlace directo a GitHub.
 
 2. **Canal de Comunicación IPC (Puente Chromium):**
-   - Mensajería asíncrona bidireccional estructurada mediante `PostWebMessageAsJson` y `WebMessageReceived` con contratos discretos (`RENDER`, `SCROLL_TO_LINE`, `SET_THEME`, `SET_LANGUAGE`, `EXPORT_PDF`, `EXPORT_HTML`, `SET_HUD_VISIBILITY`).
+   - Mensajería asíncrona bidireccional estructurada mediante `PostWebMessageAsJson` y `WebMessageReceived` con contratos discretos: Host → WebView2 (`RENDER_MD`, `SYNC_SCROLL`, `APPLY_THEME`, `REQUEST_HTML_EXPORT`, `SET_HUD_VISIBLE`, `SET_LANGUAGE`) y WebView2 → Host (`WEBVIEW_READY`, `PREVIEW_SCROLLED`, `OPEN_EXTERNAL_LINK`, `HTML_EXPORT_READY`, `EXPORT_PDF_REQUESTED`, `EXPORT_HTML_REQUESTED`, `HUD_VISIBILITY_CHANGED`).
 
 3. **Motor Frontend Offline (Chromium WebView2 / TypeScript / Vite):**
    - **Mapeo Seguro de Hosts Virtuales:** `https://npp-markdown.local/` sirve scripts empaquetados, hojas de estilo y 20 fuentes KaTeX. `https://npp-workspace.local/` resuelve imágenes locales relativas de forma segura sin exponer el protocolo `file://`.
    - **Procesador Markdown (`markdown-it`):** Soporte total de GFM, tablas, listas de tareas y resaltado de sintaxis con `highlight.js`.
-   - **Caché LRU de Dos Niveles:** 500 ranuras para expresiones KaTeX y 150 ranuras para gráficos Mermaid SVG indexadas por hashes deterministas de 53 bits (`cyrb53`).
+   - **Carga Perezosa de Mermaid y Caché LRU de Dos Niveles:** Mermaid se carga bajo demanda (`import('mermaid')`), respaldado por 500 ranuras para expresiones KaTeX y 150 ranuras para gráficos Mermaid SVG indexadas por hashes deterministas de 53 bits (`cyrb53`).
    - **Reconciliador Incremental del DOM (`morphdom`):** Compara los atributos `data-render-hash` y actualiza únicamente los bloques modificados en $O(1)$, evitando parpadeos visuales y reteniendo la selección de texto.
    - **Controlador de Sincronización de Scroll (`ScrollSyncController`):** Calcula anclajes a nivel subpíxel mediante `ResizeObserver` e interpolación lineal por tramos para correlacionar alturas renderizadas con líneas de texto en Scintilla.
 
@@ -120,16 +120,17 @@ Tradicionalmente, la previsualización de Markdown en Notepad++ dependía de con
 
 ### 📊 Barra HUD de diagnóstico y telemetría en tiempo real
 - **Instrumentación integrada:** Barra plegable situada sobre el lienzo de previsualización que muestra:
-  - Ruta del documento activo y recuento de líneas.
-  - Posición del cursor en tiempo real (`Línea`, `Col`).
-  - Latencia total del pipeline de renderizado (en milisegundos).
-  - Tema activo y estado de renderizado.
-- **Acciones directas:** Botones de un solo clic para exportación inmediata a **PDF** y **HTML**.
+  - Nombre del documento activo (con ruta completa en el tooltip) y recuento total de líneas (`Lines`).
+  - Línea actual del cursor en el editor (`Ln`).
+  - Latencia total del pipeline de renderizado (`Render`, en milisegundos).
+  - Tasa de aciertos y entradas en caché LRU de **KaTeX** y **Mermaid** en tiempo real.
+  - Polaridad del tema activo (`Dark`/`Light`).
+- **Acciones directas:** Botones de un solo clic para exportación inmediata a **PDF** y **HTML**, además de botón para ocultar/mostrar la barra.
 
 ### 📄 Exportación avanzada a PDF vectorial y HTML autónomo
 - **Configuración de página y márgenes:** La ventana `PdfExportOptionsDialog` permite elegir tamaño de papel (A4, Carta, Oficio, A3, A5), orientación (Vertical u Horizontal) y márgenes (Estándar 10 mm, Estrecho 5 mm, Amplio 20 mm, Sin márgenes 0 mm o Personalizado).
 - **Fondo y vista previa de impresión:** Casillas para imprimir colores y fondos (código, tablas, citas), incluir encabezado/pie de página y botón para abrir la vista previa de impresión nativa del navegador.
-- **Exportación HTML autocontenida:** Incrusta todos los estilos CSS, diagramas SVG y código KaTeX/MathML en un único archivo `.html` independiente, listo para enviar o visualizar en cualquier navegador sin dependencias externas.
+- **Exportación HTML autocontenida:** Incrusta todos los estilos CSS, fuentes locales `.woff2` de KaTeX, diagramas SVG, código KaTeX/MathML e imágenes locales del espacio de trabajo (`https://npp-workspace.local/...` embebidas como URLs `data:` de hasta 5 MB) en un único archivo `.html` independiente, listo para visualizar en cualquier navegador sin dependencias externas.
 
 ---
 
@@ -234,6 +235,10 @@ Las preferencias se guardan automáticamente entre sesiones en:
 - **JetBrains Rider**, **Visual Studio 2022** o **MSBuild** *(compila contra `.NET Framework 4.8` mediante paquetes NuGet de ensamblados de referencia, sin necesidad de `nuget.exe`)*.
 
 ### 1. Validar, Probar y Compilar el Motor Frontend (`TypeScript + Vite`)
+
+> [!IMPORTANT]
+> La carpeta `NppOmniMark/assets/` es un artefacto generado al compilar y no está versionada en Git. Ejecuta siempre `npm run build` dentro de `frontend/` tras clonar el repositorio antes de compilar la solución C#.
+
 ```powershell
 cd frontend
 npm ci
@@ -317,11 +322,14 @@ Las pruebas verifican:
         ├── Microsoft.Web.WebView2.Core.dll
         ├── Microsoft.Web.WebView2.WinForms.dll
         ├── WebView2Loader.dll
+        ├── runtimes\
+        │   └── win-x64\native\WebView2Loader.dll   (o win-x86)
         └── assets\
             ├── index.html
             ├── bundles\
             │   ├── index.js
-            │   └── index.css
+            │   ├── index.css
+            │   └── *.js                            (chunks diferidos de Mermaid)
             └── fonts\
                 ├── KaTeX_Main-Regular.woff2
                 ├── KaTeX_Math-Italic.woff2
