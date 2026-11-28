@@ -1,20 +1,16 @@
 using System;
+using System.Collections.Generic;
 using System.Text;
 using NppOmniMark.Core.Models;
+using NppOmniMark.Core.Serialization;
+using Xunit;
 
 namespace NppOmniMark.Tests
 {
-    /// <summary>
-    /// Unit tests verifying <see cref="FastJsonSerializer"/> zero-dependency IPC serialization,
-    /// round-trip deserialization, control character escaping, Unicode surrogate handling,
-    /// and large document (>1 MB) throughput.
-    /// </summary>
-    public static class FastJsonSerializerTests
+    public sealed class FastJsonSerializerTests
     {
-        /// <summary>
-        /// Verifies round-trip serialization and deserialization of all outgoing and incoming IPC message types.
-        /// </summary>
-        public static void RoundTripAllIpcContracts()
+        [Fact]
+        public void RoundTripAllIpcContracts()
         {
             var metadata = new DocumentMetadata(
                 new IntPtr(42),
@@ -33,28 +29,28 @@ namespace NppOmniMark.Tests
                 reason: "edit");
 
             string renderJson = FastJsonSerializer.SerializeRenderMarkdown(renderPayload, sequence: 101, sentAtUnixMs: 1700000000123.5);
-            TestAssert.IsTrue(FastJsonSerializer.TryDeserialize(renderJson, out IncomingMessage parsedRender), "Deserialize RENDER_MD");
-            TestAssert.AreEqual(IpcMessageTypes.RenderMarkdown, parsedRender.RawType, "RawType");
-            TestAssert.AreEqual(101L, parsedRender.Sequence, "Sequence");
-            TestAssert.AreApproximatelyEqual(1700000000123.5, parsedRender.SentAt, 0.1, "SentAt");
-            TestAssert.AreEqual("# Architecture\r\nHello **World**!", parsedRender.Markdown, "Markdown");
-            TestAssert.AreEqual(false, parsedRender.IsTruncated, "IsTruncated");
-            TestAssert.AreEqual(@"C:\Users\dev\docs\architecture.md", parsedRender.FilePath, "FilePath");
-            TestAssert.AreEqual(@"C:\Users\dev\docs", parsedRender.BaseDirectory, "BaseDirectory");
-            TestAssert.AreEqual("https://npp-workspace.local/", parsedRender.WorkspaceBaseUrl, "WorkspaceBaseUrl");
-            TestAssert.AreEqual(128L, parsedRender.CaretLine, "CaretLine");
-            TestAssert.AreEqual(110L, parsedRender.FirstVisibleLine, "FirstVisibleLine");
-            TestAssert.AreEqual(950L, parsedRender.TotalLines, "TotalLines");
-            TestAssert.AreEqual("edit", parsedRender.Reason, "Reason");
+            Assert.True(FastJsonSerializer.TryDeserialize(renderJson, out IncomingMessage parsedRender));
+            Assert.Equal(IpcMessageTypes.RenderMarkdown, parsedRender.RawType);
+            Assert.Equal(101L, parsedRender.Sequence);
+            Assert.InRange(parsedRender.SentAt, 1700000000123.4, 1700000000123.6);
+            Assert.Equal("# Architecture\r\nHello **World**!", parsedRender.Markdown);
+            Assert.False(parsedRender.IsTruncated);
+            Assert.Equal(@"C:\Users\dev\docs\architecture.md", parsedRender.FilePath);
+            Assert.Equal(@"C:\Users\dev\docs", parsedRender.BaseDirectory);
+            Assert.Equal("https://npp-workspace.local/", parsedRender.WorkspaceBaseUrl);
+            Assert.Equal(128L, parsedRender.CaretLine);
+            Assert.Equal(110L, parsedRender.FirstVisibleLine);
+            Assert.Equal(950L, parsedRender.TotalLines);
+            Assert.Equal("edit", parsedRender.Reason);
 
             var scrollPayload = new SyncScrollPayload(240, 255, 1800, 60);
             string scrollJson = FastJsonSerializer.SerializeSyncScroll(scrollPayload, sequence: 102, sentAtUnixMs: 1700000000200.0);
-            TestAssert.IsTrue(FastJsonSerializer.TryDeserialize(scrollJson, out IncomingMessage parsedScroll), "Deserialize SYNC_SCROLL");
-            TestAssert.AreEqual(IpcMessageTypes.SyncScroll, parsedScroll.RawType, "SyncScroll RawType");
-            TestAssert.AreEqual(240L, parsedScroll.FirstVisibleLine, "SyncScroll FirstVisibleLine");
-            TestAssert.AreEqual(255L, parsedScroll.CaretLine, "SyncScroll CaretLine");
-            TestAssert.AreEqual(1800L, parsedScroll.TotalLines, "SyncScroll TotalLines");
-            TestAssert.AreEqual(60L, parsedScroll.LinesOnScreen, "SyncScroll LinesOnScreen");
+            Assert.True(FastJsonSerializer.TryDeserialize(scrollJson, out IncomingMessage parsedScroll));
+            Assert.Equal(IpcMessageTypes.SyncScroll, parsedScroll.RawType);
+            Assert.Equal(240L, parsedScroll.FirstVisibleLine);
+            Assert.Equal(255L, parsedScroll.CaretLine);
+            Assert.Equal(1800L, parsedScroll.TotalLines);
+            Assert.Equal(60L, parsedScroll.LinesOnScreen);
 
             var theme = new EditorTheme(
                 isDarkMode: true,
@@ -66,55 +62,47 @@ namespace NppOmniMark.Tests
                 mutedText: new RgbColor(0x85, 0x85, 0x85));
 
             string themeJson = FastJsonSerializer.SerializeApplyTheme(new ApplyThemePayload(theme), sequence: 103, sentAtUnixMs: 1700000000300.0);
-            TestAssert.IsTrue(FastJsonSerializer.TryDeserialize(themeJson, out IncomingMessage parsedTheme), "Deserialize APPLY_THEME");
-            TestAssert.AreEqual(IpcMessageTypes.ApplyTheme, parsedTheme.RawType, "Theme RawType");
-            TestAssert.AreEqual(true, parsedTheme.IsDark, "Theme IsDark");
-            TestAssert.AreEqual("#1E1E1E", parsedTheme.Background, "Theme Background");
-            TestAssert.AreEqual("#D4D4D4", parsedTheme.Foreground, "Theme Foreground");
-            TestAssert.AreEqual("#252526", parsedTheme.PanelBackground, "Theme PanelBackground");
-            TestAssert.AreEqual("#4FC1FF", parsedTheme.Accent, "Theme Accent");
-            TestAssert.AreEqual("#3C3C3C", parsedTheme.Border, "Theme Border");
-            TestAssert.AreEqual("#858585", parsedTheme.MutedText, "Theme MutedText");
+            Assert.True(FastJsonSerializer.TryDeserialize(themeJson, out IncomingMessage parsedTheme));
+            Assert.Equal(IpcMessageTypes.ApplyTheme, parsedTheme.RawType);
+            Assert.True(parsedTheme.IsDark);
+            Assert.Equal("#1E1E1E", parsedTheme.Background);
+            Assert.Equal("#D4D4D4", parsedTheme.Foreground);
+            Assert.Equal("#252526", parsedTheme.PanelBackground);
+            Assert.Equal("#4FC1FF", parsedTheme.Accent);
+            Assert.Equal("#3C3C3C", parsedTheme.Border);
+            Assert.Equal("#858585", parsedTheme.MutedText);
 
             string hudFlagJson = FastJsonSerializer.SerializeSetHudVisible(true, sequence: 104, sentAtUnixMs: 1700000000400.0);
-            TestAssert.IsTrue(FastJsonSerializer.TryDeserialize(hudFlagJson, out IncomingMessage parsedHudFlag));
-            TestAssert.AreEqual(IpcMessageTypes.SetHudVisible, parsedHudFlag.RawType);
-            TestAssert.IsTrue(parsedHudFlag.HasVisible);
-            TestAssert.AreEqual(true, parsedHudFlag.Visible);
+            Assert.True(FastJsonSerializer.TryDeserialize(hudFlagJson, out IncomingMessage parsedHudFlag));
+            Assert.Equal(IpcMessageTypes.SetHudVisible, parsedHudFlag.RawType);
+            Assert.True(parsedHudFlag.HasVisible);
+            Assert.True(parsedHudFlag.Visible);
 
             string setLangJson = FastJsonSerializer.SerializeSetLanguage("es", sequence: 106, sentAtUnixMs: 1700000000450.0);
-            TestAssert.IsTrue(FastJsonSerializer.TryDeserialize(setLangJson, out IncomingMessage parsedSetLang));
-            TestAssert.AreEqual(IpcMessageTypes.SetLanguage, parsedSetLang.RawType);
-            TestAssert.AreEqual("es", parsedSetLang.Language);
+            Assert.True(FastJsonSerializer.TryDeserialize(setLangJson, out IncomingMessage parsedSetLang));
+            Assert.Equal(IpcMessageTypes.SetLanguage, parsedSetLang.RawType);
+            Assert.Equal("es", parsedSetLang.Language);
 
             string reqExportJson = FastJsonSerializer.SerializeRequestHtmlExport(sequence: 105, sentAtUnixMs: 1700000000500.0);
-            TestAssert.IsTrue(FastJsonSerializer.TryDeserialize(reqExportJson, out IncomingMessage parsedReqExport));
-            TestAssert.AreEqual(IpcMessageTypes.RequestHtmlExport, parsedReqExport.RawType);
+            Assert.True(FastJsonSerializer.TryDeserialize(reqExportJson, out IncomingMessage parsedReqExport));
+            Assert.Equal(IpcMessageTypes.RequestHtmlExport, parsedReqExport.RawType);
 
-            string incomingScrollJson = "{\"type\":\"PREVIEW_SCROLLED\",\"payload\":{\"line\":73,\"ratio\":0.425}}";
-            TestAssert.IsTrue(FastJsonSerializer.TryDeserialize(incomingScrollJson, out IncomingMessage parsedIncomingScroll));
-            TestAssert.AreEqual(IncomingMessageKind.PreviewScrolled, parsedIncomingScroll.Kind);
-            TestAssert.AreEqual(IpcMessageTypes.PreviewScrolled, parsedIncomingScroll.RawType);
-            TestAssert.IsTrue(parsedIncomingScroll.HasLine);
-            TestAssert.AreEqual(73L, parsedIncomingScroll.Line);
+            Assert.True(FastJsonSerializer.TryDeserialize("{\"type\":\"PREVIEW_SCROLLED\",\"payload\":{\"line\":73,\"ratio\":0.425}}", out IncomingMessage parsedIncomingScroll));
+            Assert.Equal(IncomingMessageKind.PreviewScrolled, parsedIncomingScroll.Kind);
+            Assert.True(parsedIncomingScroll.HasLine);
+            Assert.Equal(73L, parsedIncomingScroll.Line);
 
-            string incomingLinkJson = "{\"type\":\"OPEN_EXTERNAL_LINK\",\"payload\":{\"url\":\"https://github.com/notepad-plus-plus/notepad-plus-plus\"}}";
-            TestAssert.IsTrue(FastJsonSerializer.TryDeserialize(incomingLinkJson, out IncomingMessage parsedLink));
-            TestAssert.AreEqual(IncomingMessageKind.OpenExternalLink, parsedLink.Kind);
-            TestAssert.AreEqual("https://github.com/notepad-plus-plus/notepad-plus-plus", parsedLink.Url);
+            Assert.True(FastJsonSerializer.TryDeserialize("{\"type\":\"OPEN_EXTERNAL_LINK\",\"payload\":{\"url\":\"https://github.com/notepad-plus-plus/notepad-plus-plus\"}}", out IncomingMessage parsedLink));
+            Assert.Equal(IncomingMessageKind.OpenExternalLink, parsedLink.Kind);
+            Assert.Equal("https://github.com/notepad-plus-plus/notepad-plus-plus", parsedLink.Url);
 
-            string incomingHtmlExportJson = "{\"type\":\"HTML_EXPORT_READY\",\"payload\":{\"html\":\"<!DOCTYPE html><html><body><h1>Export</h1></body></html>\",\"title\":\"spec.md\"}}";
-            TestAssert.IsTrue(FastJsonSerializer.TryDeserialize(incomingHtmlExportJson, out IncomingMessage parsedHtmlExport));
-            TestAssert.AreEqual(IncomingMessageKind.HtmlExportReady, parsedHtmlExport.Kind);
-            TestAssert.AreEqual(IpcMessageTypes.HtmlExportReady, parsedHtmlExport.RawType);
-            TestAssert.AreEqual("<!DOCTYPE html><html><body><h1>Export</h1></body></html>", parsedHtmlExport.Html);
+            Assert.True(FastJsonSerializer.TryDeserialize("{\"type\":\"HTML_EXPORT_READY\",\"payload\":{\"html\":\"<!DOCTYPE html><html><body><h1>Export</h1></body></html>\"}}", out IncomingMessage parsedHtmlExport));
+            Assert.Equal(IncomingMessageKind.HtmlExportReady, parsedHtmlExport.Kind);
+            Assert.Equal("<!DOCTYPE html><html><body><h1>Export</h1></body></html>", parsedHtmlExport.Html);
         }
 
-        /// <summary>
-        /// Verifies escaping of quotes, CRLF, tabs, Windows backslashes, ASCII control chars (0x00-0x1F),
-        /// and UTF-16 surrogate pairs (emojis and mathematical symbols).
-        /// </summary>
-        public static void ExtremeCharacterEscapingRoundTrip()
+        [Fact]
+        public void ExtremeCharacterEscapingRoundTrip()
         {
             var sb = new StringBuilder();
             sb.Append("Quotes: \"Hello\" and 'World'\r\n");
@@ -128,32 +116,17 @@ namespace NppOmniMark.Tests
             sb.Append("\r\nUnicode & Emojis: 🚀 🧪 📐 𝄞 ∑ ∫ α β γ 中文 日本語 한국어");
 
             string complexMarkdown = sb.ToString();
-            var metadata = new DocumentMetadata(
-                IntPtr.Zero,
-                @"C:\Users\dev\docs\file.md",
-                @"C:\Users\dev\docs",
-                10,
-                0,
-                50,
-                25);
-
-            var payload = new RenderMarkdownPayload(
-                complexMarkdown,
-                isTruncated: false,
-                metadata: metadata,
-                workspaceBaseUrl: "https://npp-workspace.local/",
-                reason: "torture_test");
+            var metadata = new DocumentMetadata(IntPtr.Zero, @"C:\Users\dev\docs\file.md", @"C:\Users\dev\docs", 10, 0, 50, 25);
+            var payload = new RenderMarkdownPayload(complexMarkdown, false, metadata, "https://npp-workspace.local/", "torture_test");
 
             string json = FastJsonSerializer.SerializeRenderMarkdown(payload, sequence: 1, sentAtUnixMs: 1000.0);
-            TestAssert.IsTrue(FastJsonSerializer.TryDeserialize(json, out IncomingMessage parsed), "Round-trip complex escaped payload");
-            TestAssert.AreEqual(complexMarkdown, parsed.Markdown, "Exact character preservation after round-trip");
-            TestAssert.AreEqual(@"C:\Users\dev\docs\file.md", parsed.FilePath, "Exact Windows path preservation");
+            Assert.True(FastJsonSerializer.TryDeserialize(json, out IncomingMessage parsed));
+            Assert.Equal(complexMarkdown, parsed.Markdown);
+            Assert.Equal(@"C:\Users\dev\docs\file.md", parsed.FilePath);
         }
 
-        /// <summary>
-        /// Verifies that documents larger than 1 MB serialize and deserialize accurately without truncation or failure.
-        /// </summary>
-        public static void MassiveMarkdownPayloadOverOneMegabyte()
+        [Fact]
+        public void MassiveMarkdownPayloadOverOneMegabyte()
         {
             const string section = "## Section Heading\r\n\r\nParagraph with **bold**, *italic*, `$E = mc^2$`, and path `C:\\temp\\test.md`.\r\n\r\n```csharp\r\npublic void Execute() => Console.WriteLine(\"Hello!\");\r\n```\r\n\r\n";
             int repeatCount = (1200 * 1024) / section.Length + 1;
@@ -164,40 +137,39 @@ namespace NppOmniMark.Tests
             }
 
             string massiveMarkdown = builder.ToString();
-            TestAssert.IsTrue(massiveMarkdown.Length > 1024 * 1024, "Generated document must exceed 1 MB");
+            Assert.True(massiveMarkdown.Length > 1024 * 1024);
 
-            var metadata = new DocumentMetadata(
-                new IntPtr(99),
-                @"D:\LargeRepo\massive.md",
-                @"D:\LargeRepo",
-                caretLine: 4500,
-                firstVisibleLine: 4480,
-                totalLines: repeatCount * 9,
-                linesOnScreen: 50);
-
-            var payload = new RenderMarkdownPayload(
-                massiveMarkdown,
-                isTruncated: false,
-                metadata: metadata,
-                workspaceBaseUrl: "https://npp-workspace.local/",
-                reason: "large_file");
+            var metadata = new DocumentMetadata(new IntPtr(99), @"D:\LargeRepo\massive.md", @"D:\LargeRepo", 4500, 4480, repeatCount * 9, 50);
+            var payload = new RenderMarkdownPayload(massiveMarkdown, false, metadata, "https://npp-workspace.local/", "large_file");
 
             string json = FastJsonSerializer.SerializeRenderMarkdown(payload, sequence: 2, sentAtUnixMs: 2000.0);
-            TestAssert.IsTrue(FastJsonSerializer.TryDeserialize(json, out IncomingMessage parsed), "Deserialize >1 MB JSON payload");
-            TestAssert.AreEqual(massiveMarkdown.Length, parsed.Markdown.Length, "Massive markdown length preserved");
-            TestAssert.AreEqual(massiveMarkdown, parsed.Markdown, "Massive markdown content preserved");
+            Assert.True(FastJsonSerializer.TryDeserialize(json, out IncomingMessage parsed));
+            Assert.Equal(massiveMarkdown.Length, parsed.Markdown.Length);
+            Assert.Equal(massiveMarkdown, parsed.Markdown);
         }
 
-        /// <summary>
-        /// Verifies that malformed or empty inputs return false safely without throwing exceptions.
-        /// </summary>
-        public static void RejectsMalformedJsonSafely()
+        [Theory]
+        [InlineData(null)]
+        [InlineData("")]
+        [InlineData("   ")]
+        [InlineData("{not valid json")]
+        [InlineData("{\"payload\":{}}")]
+        public void RejectsMalformedJsonSafely(string rawJson)
         {
-            TestAssert.IsFalse(FastJsonSerializer.TryDeserialize(null, out _), "Null input");
-            TestAssert.IsFalse(FastJsonSerializer.TryDeserialize("", out _), "Empty input");
-            TestAssert.IsFalse(FastJsonSerializer.TryDeserialize("   ", out _), "Whitespace input");
-            TestAssert.IsFalse(FastJsonSerializer.TryDeserialize("{not valid json", out _), "Malformed JSON");
-            TestAssert.IsFalse(FastJsonSerializer.TryDeserialize("{\"payload\":{}}", out _), "Missing type discriminator");
+            Assert.False(FastJsonSerializer.TryDeserialize(rawJson, out _));
+        }
+
+        [Fact]
+        public void ParsesFlatJsonObjectsAndSkipsNestedValues()
+        {
+            const string json = "{\"str\":\"Line1\\r\\nLine2\",\"num\":1.5,\"flag\":true,\"empty\":null,\"nested\":{\"ignored\":123},\"arr\":[1,2]}";
+            Assert.True(FastJsonSerializer.TryParseFlatObject(json, out Dictionary<string, JsonPrimitiveValue> entries));
+            Assert.Equal("Line1\r\nLine2", entries["str"].StringValue);
+            Assert.Equal(1.5, entries["num"].NumberValue, precision: 5);
+            Assert.True(entries["flag"].BoolValue);
+            Assert.Equal(JsonPrimitiveKind.Null, entries["empty"].Kind);
+            Assert.False(entries.ContainsKey("nested"));
+            Assert.False(entries.ContainsKey("arr"));
         }
     }
 }

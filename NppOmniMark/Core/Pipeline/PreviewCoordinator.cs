@@ -3,21 +3,25 @@ using System.Diagnostics;
 using NppOmniMark.Core.Abstractions;
 using NppOmniMark.Core.Diagnostics;
 using NppOmniMark.Core.Models;
+using NppOmniMark.Core.Security;
 
 namespace NppOmniMark.Core.Pipeline
 {
     /// <summary>
-    /// Central coordinator orchestrating editor notifications, adaptive debouncing,
-    /// bidirectional scroll synchronization with anti-rebound protection, and IPC dispatching to WebView2.
+    /// Orchestrates editor notifications, adaptive debouncing, bidirectional scroll sync,
+    /// external link safety checks, and IPC dispatching to WebView2.
     /// </summary>
     public sealed class PreviewCoordinator : IDisposable
     {
         private const int ScrollExclusionWindowMs = 150;
-        private const int MaxDocumentBytesLimit = 10 * 1024 * 1024; // 10 MB sanity limit
+
+        /// <summary>Maximum UTF-8 byte length rendered live (5 MB, matching the UI truncation notice).</summary>
+        public const int MaxDocumentBytesLimit = 5 * 1024 * 1024;
 
         private readonly IEditorGateway _editorGateway;
         private readonly IPreviewRenderer _previewRenderer;
         private readonly AdaptiveDebouncer _debouncer;
+        private readonly Action<Uri> _externalLinkLauncher;
 
         private int _lastPreviewScrollTick;
         private int _lastEditorScrollTick;
@@ -27,35 +31,29 @@ namespace NppOmniMark.Core.Pipeline
         private string _lastMappedWorkspace = string.Empty;
         private bool _isDisposed;
 
-        /// <summary>
-        /// Initializes a new instance of <see cref="PreviewCoordinator"/>.
-        /// </summary>
-        /// <param name="editorGateway">Scintilla and Notepad++ gateway.</param>
-        /// <param name="previewRenderer">WebView2 preview renderer.</param>
-        /// <param name="debouncer">Adaptive debouncer.</param>
+        /// <summary>Controls whether bidirectional scroll synchronization is active.</summary>
+        public bool IsScrollSyncEnabled { get; set; } = true;
+
         public PreviewCoordinator(
             IEditorGateway editorGateway,
             IPreviewRenderer previewRenderer,
-            AdaptiveDebouncer debouncer = null)
+            AdaptiveDebouncer debouncer = null,
+            Action<Uri> externalLinkLauncher = null)
         {
             _editorGateway = editorGateway ?? throw new ArgumentNullException(nameof(editorGateway));
             _previewRenderer = previewRenderer ?? throw new ArgumentNullException(nameof(previewRenderer));
             _debouncer = debouncer ?? new AdaptiveDebouncer();
+            _externalLinkLauncher = externalLinkLauncher ?? LaunchExternalUri;
 
             int initialTick = unchecked(Environment.TickCount - (ScrollExclusionWindowMs * 10));
             _lastPreviewScrollTick = initialTick;
             _lastEditorScrollTick = initialTick;
 
-            // Wire up incoming messages from preview
             _previewRenderer.OnPreviewScrolled += HandlePreviewScrolled;
             _previewRenderer.OnWebViewReady += HandleWebViewReady;
             _previewRenderer.OnExternalLinkRequested += HandleExternalLinkRequested;
         }
 
-        /// <summary>
-        /// Handles document text modifications (e.g., from <c>SCN_MODIFIED</c>).
-        /// If the preview is hidden or not ready, returns immediately (0% CPU impact).
-        /// </summary>
         public void HandleDocumentModified()
         {
             if (_isDisposed || !_previewRenderer.IsVisible || !_previewRenderer.IsReady)
@@ -71,16 +69,12 @@ namespace NppOmniMark.Core.Pipeline
             });
         }
 
-        /// <summary>
-        /// Handles viewport scroll and caret movements (e.g., from <c>SCN_UPDATEUI</c>).
-        /// Applies anti-rebound guard to avoid ping-pong loops when scrolling was initiated by the preview.
-        /// </summary>
         public void HandleViewportUpdated()
         {
-            if (_isDisposed || !_previewRenderer.IsVisible || !_previewRenderer.IsReady)
+            if (_isDisposed || !IsScrollSyncEnabled || !_previewRenderer.IsVisible || !_previewRenderer.IsReady)
                 return;
 
-            // Anti-rebound guard: check if this update was triggered by our own recent preview-to-editor scroll
+            // Suppress echoes triggered by a recent preview-to-editor scroll.
             int now = Environment.TickCount;
             int elapsed = unchecked(now - _lastPreviewScrollTick);
             if (elapsed >= 0 && elapsed < ScrollExclusionWindowMs)
@@ -108,10 +102,6 @@ namespace NppOmniMark.Core.Pipeline
             _previewRenderer.SendScrollSync(payload);
         }
 
-        /// <summary>
-        /// Handles document buffer activation or file save events (<c>NPPN_BUFFERACTIVATED</c>, <c>NPPN_FILESAVED</c>).
-        /// Updates workspace directory mapping and triggers a full render.
-        /// </summary>
         public void HandleBufferActivated()
         {
             if (_isDisposed)
@@ -127,9 +117,6 @@ namespace NppOmniMark.Core.Pipeline
             HandleViewportUpdated();
         }
 
-        /// <summary>
-        /// Handles theme and styling changes (<c>NPPN_DARKMODECHANGED</c>, <c>NPPN_WORDSTYLESUPDATED</c>).
-        /// </summary>
         public void HandleThemeChanged()
         {
             if (_isDisposed || !_previewRenderer.IsReady)
@@ -139,24 +126,16 @@ namespace NppOmniMark.Core.Pipeline
             _previewRenderer.SendThemeUpdate(theme);
         }
 
-        /// <summary>
-        /// Forces an immediate full render and scroll sync of the current document.
-        /// </summary>
-        /// <param name="reason">Diagnostic reason descriptor.</param>
         public void PerformFullRender(string reason = "manual")
         {
             if (_isDisposed || !_previewRenderer.IsReady)
                 return;
 
             DocumentMetadata metadata = _editorGateway.GetCurrentDocumentMetadata();
-            string text = _editorGateway.ReadDocumentText();
-
-            bool isTruncated = false;
-            if (text.Length > MaxDocumentBytesLimit)
+            string text = _editorGateway.ReadDocumentText(MaxDocumentBytesLimit, out bool isTruncated);
+            if (isTruncated)
             {
-                text = text.Substring(0, MaxDocumentBytesLimit);
-                isTruncated = true;
-                PluginLog.Warn("Document exceeded maximum size limit. Truncated for preview.");
+                PluginLog.Warn("Document exceeded 5 MB limit. Truncated for live preview.");
             }
 
             string workspaceUrl = metadata.HasBaseDirectory ? PreviewHosts.WorkspaceBaseUrl : string.Empty;
@@ -183,10 +162,10 @@ namespace NppOmniMark.Core.Pipeline
 
         private void HandlePreviewScrolled(object sender, PreviewScrolledEventArgs e)
         {
-            if (_isDisposed)
+            if (_isDisposed || !IsScrollSyncEnabled)
                 return;
 
-            // Check if this was an echo from our recent editor-to-preview sync
+            // Suppress echoes triggered by a recent editor-to-preview scroll.
             int now = Environment.TickCount;
             int elapsed = unchecked(now - _lastEditorScrollTick);
             if (elapsed >= 0 && elapsed < ScrollExclusionWindowMs)
@@ -210,24 +189,31 @@ namespace NppOmniMark.Core.Pipeline
 
         private void HandleExternalLinkRequested(object sender, string url)
         {
-            if (string.IsNullOrEmpty(url))
+            if (!ExternalLinkValidator.TryValidate(url, out Uri safeUri))
+            {
+                PluginLog.Warn("Blocked unsafe external link request: " + (url ?? "<null>"));
                 return;
+            }
 
             try
             {
-                var psi = new ProcessStartInfo(url)
-                {
-                    UseShellExecute = true
-                };
-                Process.Start(psi);
+                _externalLinkLauncher(safeUri);
             }
             catch (Exception ex)
             {
-                PluginLog.Error("Failed to open external link: " + url, ex);
+                PluginLog.Error("Failed to open external link: " + safeUri.AbsoluteUri, ex);
             }
         }
 
-        /// <inheritdoc />
+        private static void LaunchExternalUri(Uri uri)
+        {
+            var psi = new ProcessStartInfo(uri.AbsoluteUri)
+            {
+                UseShellExecute = true
+            };
+            Process.Start(psi);
+        }
+
         public void Dispose()
         {
             if (_isDisposed)

@@ -19,6 +19,8 @@ export interface UiStrings {
   copyCode: string;
   copiedCode: string;
   copyCodeTitle: string;
+  mermaidSyntaxIncomplete: string;
+  mermaidSyntaxError: string;
 }
 
 const SPANISH_STRINGS: UiStrings = {
@@ -40,7 +42,9 @@ const SPANISH_STRINGS: UiStrings = {
     'El documento supera el límite de seguridad de 5 MB para la vista previa en vivo. Mostrando contenido truncado para un rendimiento óptimo.',
   copyCode: 'Copiar',
   copiedCode: '¡Copiado!',
-  copyCodeTitle: 'Copiar código al portapapeles'
+  copyCodeTitle: 'Copiar código al portapapeles',
+  mermaidSyntaxIncomplete: 'Sintaxis de Mermaid incompleta',
+  mermaidSyntaxError: 'Error de sintaxis en Mermaid'
 };
 
 const ENGLISH_STRINGS: UiStrings = {
@@ -62,7 +66,9 @@ const ENGLISH_STRINGS: UiStrings = {
     'Document exceeds the 5 MB live preview safety limit. Showing truncated content for optimal responsiveness.',
   copyCode: 'Copy',
   copiedCode: 'Copied!',
-  copyCodeTitle: 'Copy code to clipboard'
+  copyCodeTitle: 'Copy code to clipboard',
+  mermaidSyntaxIncomplete: 'Mermaid Syntax Incomplete',
+  mermaidSyntaxError: 'Mermaid Syntax Error'
 };
 
 const VALENCIAN_STRINGS: UiStrings = {
@@ -84,7 +90,9 @@ const VALENCIAN_STRINGS: UiStrings = {
     'El document supera el límit de seguretat de 5 MB per a la vista prèvia en viu. Mostrant contingut truncat per a un rendiment òptim.',
   copyCode: 'Copiar',
   copiedCode: '¡Copiat!',
-  copyCodeTitle: 'Copiar codi al porta-retalls'
+  copyCodeTitle: 'Copiar codi al porta-retalls',
+  mermaidSyntaxIncomplete: 'Sintaxi de Mermaid incompleta',
+  mermaidSyntaxError: 'Error de sintaxi en Mermaid'
 };
 
 const FRENCH_STRINGS: UiStrings = {
@@ -106,7 +114,9 @@ const FRENCH_STRINGS: UiStrings = {
     "Le document dépasse la limite de sécurité de 5 Mo pour l'aperçu en direct. Affichage du contenu tronqué pour des performances optimales.",
   copyCode: 'Copier',
   copiedCode: 'Copié !',
-  copyCodeTitle: 'Copier le code dans le presse-papiers'
+  copyCodeTitle: 'Copier le code dans le presse-papiers',
+  mermaidSyntaxIncomplete: 'Syntaxe Mermaid incomplète',
+  mermaidSyntaxError: 'Erreur de syntaxe Mermaid'
 };
 
 const GERMAN_STRINGS: UiStrings = {
@@ -128,7 +138,9 @@ const GERMAN_STRINGS: UiStrings = {
     'Dokument überschreitet das 5-MB-Sicherheitslimit für die Live-Vorschau. Gekürzter Inhalt wird für optimale Geschwindigkeit angezeigt.',
   copyCode: 'Kopieren',
   copiedCode: 'Kopiert!',
-  copyCodeTitle: 'Code in die Zwischenablage kopieren'
+  copyCodeTitle: 'Code in die Zwischenablage kopieren',
+  mermaidSyntaxIncomplete: 'Mermaid-Syntax unvollständig',
+  mermaidSyntaxError: 'Mermaid-Syntaxfehler'
 };
 
 const CATALAN_STRINGS: UiStrings = {
@@ -150,7 +162,9 @@ const CATALAN_STRINGS: UiStrings = {
     'El document supera el límit de seguretat de 5 MB per a la visualització prèvia en viu. Es mostra contingut truncat per a un rendiment òptim.',
   copyCode: 'Copia',
   copiedCode: 'Copiat!',
-  copyCodeTitle: 'Copia el codi al porta-retalls'
+  copyCodeTitle: 'Copia el codi al porta-retalls',
+  mermaidSyntaxIncomplete: 'Sintaxi de Mermaid incompleta',
+  mermaidSyntaxError: 'Error de sintaxi de Mermaid'
 };
 
 const ITALIAN_STRINGS: UiStrings = {
@@ -172,7 +186,9 @@ const ITALIAN_STRINGS: UiStrings = {
     "Il documento supera il limite di sicurezza di 5 MB per l'anteprima in tempo reale. Mostra contenuto troncato per garantire la massima reattività.",
   copyCode: 'Copia',
   copiedCode: 'Copiato!',
-  copyCodeTitle: 'Copia il codice negli appunti'
+  copyCodeTitle: 'Copia il codice negli appunti',
+  mermaidSyntaxIncomplete: 'Sintassi Mermaid incompleta',
+  mermaidSyntaxError: 'Errore di sintassi Mermaid'
 };
 
 const PORTUGUESE_STRINGS: UiStrings = {
@@ -194,7 +210,9 @@ const PORTUGUESE_STRINGS: UiStrings = {
     'O documento excede o limite de segurança de 5 MB para visualização ao vivo. Exibindo conteúdo truncado para melhor desempenho.',
   copyCode: 'Copiar',
   copiedCode: 'Copiado!',
-  copyCodeTitle: 'Copiar código para a área de transferência'
+  copyCodeTitle: 'Copiar código para a área de transferência',
+  mermaidSyntaxIncomplete: 'Sintaxe Mermaid incompleta',
+  mermaidSyntaxError: 'Erro de sintaxe Mermaid'
 };
 
 const SIMPLIFIED_CHINESE_STRINGS: UiStrings = {
@@ -216,7 +234,9 @@ const SIMPLIFIED_CHINESE_STRINGS: UiStrings = {
     '文档超过 5 MB 实时预览安全限制。为保证流畅响应，当前显示截断内容。',
   copyCode: '复制',
   copiedCode: '已复制！',
-  copyCodeTitle: '复制源代码到剪贴板'
+  copyCodeTitle: '复制源代码到剪贴板',
+  mermaidSyntaxIncomplete: 'Mermaid 语法未完成',
+  mermaidSyntaxError: 'Mermaid 语法错误'
 };
 
 const RUSSIAN_STRINGS: UiStrings = {
@@ -238,7 +258,9 @@ const RUSSIAN_STRINGS: UiStrings = {
     'Размер документа превышает лимит безопасности 5 МБ для интерактивного предпросмотра. Показано сокращенное содержимое для лучшей производительности.',
   copyCode: 'Копировать',
   copiedCode: 'Скопировано!',
-  copyCodeTitle: 'Копировать код в буфер обмена'
+  copyCodeTitle: 'Копировать код в буфер обмена',
+  mermaidSyntaxIncomplete: 'Незавершенный синтаксис Mermaid',
+  mermaidSyntaxError: 'Ошибка синтаксиса Mermaid'
 };
 
 const JAPANESE_STRINGS: UiStrings = {
@@ -260,7 +282,9 @@ const JAPANESE_STRINGS: UiStrings = {
     'ドキュメントがライブプレビューの 5 MB 安全制限を超えています。快適な操作性を維持するため、一部を切り詰めて表示しています。',
   copyCode: 'コピー',
   copiedCode: 'コピー完了！',
-  copyCodeTitle: 'コードをクリップボードにコピー'
+  copyCodeTitle: 'コードをクリップボードにコピー',
+  mermaidSyntaxIncomplete: 'Mermaid 構文が不完全です',
+  mermaidSyntaxError: 'Mermaid 構文エラー'
 };
 
 const KOREAN_STRINGS: UiStrings = {
@@ -282,7 +306,9 @@ const KOREAN_STRINGS: UiStrings = {
     '문서가 라이브 미리보기 5 MB 안전 한도를 초과했습니다. 원활한 반응 속도를 위해 축약된 콘텐츠를 표시합니다.',
   copyCode: '복사',
   copiedCode: '복사됨!',
-  copyCodeTitle: '코드를 클립보드에 복사'
+  copyCodeTitle: '코드를 클립보드에 복사',
+  mermaidSyntaxIncomplete: 'Mermaid 구문이 완전하지 않습니다',
+  mermaidSyntaxError: 'Mermaid 구문 오류'
 };
 
 const STRING_TABLES: Record<UiLanguage, UiStrings> = {
@@ -302,9 +328,6 @@ const STRING_TABLES: Record<UiLanguage, UiStrings> = {
 
 let activeLanguage: UiLanguage = 'en';
 
-/**
- * Normalizes a language identifier into one of the supported UiLanguage codes (fallback to `'en'`).
- */
 export function resolveUiLanguage(rawLanguage?: string | null): UiLanguage {
   if (!rawLanguage) {
     return 'en';
@@ -325,24 +348,15 @@ export function resolveUiLanguage(rawLanguage?: string | null): UiLanguage {
   return 'en';
 }
 
-/**
- * Sets the active UI language and returns the corresponding localized string table.
- */
 export function setUiLanguage(rawLanguage?: string | null): UiStrings {
   activeLanguage = resolveUiLanguage(rawLanguage);
   return getUiStrings(activeLanguage);
 }
 
-/**
- * Returns the active UI language code.
- */
 export function getCurrentUiLanguage(): UiLanguage {
   return activeLanguage;
 }
 
-/**
- * Returns the localized strings for the specified language (or the currently active language).
- */
 export function getUiStrings(lang: UiLanguage = activeLanguage): UiStrings {
   return STRING_TABLES[lang] || ENGLISH_STRINGS;
 }

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
 using NppOmniMark.Core.Configuration;
@@ -6,14 +7,13 @@ using NppOmniMark.Core.Configuration;
 namespace NppOmniMark.UI
 {
     /// <summary>
-    /// Modal dialog allowing the user to configure NppOmniMark preferences:
-    /// UI language (Auto / Spanish / English), auto-open behavior, scroll synchronization,
-    /// diagnostic HUD visibility, GPU hardware acceleration, and Developer Tools access.
+    /// Modal dialog allowing the user to configure NppOmniMark language, behavior, and GPU preferences.
     /// </summary>
     public sealed class SettingsDialog : Form
     {
         private readonly PluginSettings _settings;
         private readonly Action _onOpenDevTools;
+        private readonly List<Font> _ownedFonts = new List<Font>();
 
         private readonly GroupBox _languageGroup;
         private readonly Label _languageLabel;
@@ -55,7 +55,7 @@ namespace NppOmniMark.UI
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.CenterParent;
             AutoScaleMode = AutoScaleMode.Font;
-            Font = new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point);
+            Font = TrackFont(new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point));
             ClientSize = new Size(460, 415);
 
             var rootLayout = new TableLayoutPanel
@@ -177,7 +177,7 @@ namespace NppOmniMark.UI
             {
                 AutoSize = true,
                 ForeColor = SystemColors.GrayText,
-                Font = new Font("Segoe UI", 8.25F, FontStyle.Regular, GraphicsUnit.Point),
+                Font = TrackFont(new Font("Segoe UI", 8.25F, FontStyle.Regular, GraphicsUnit.Point)),
                 Margin = new Padding(18, 0, 0, 10)
             };
 
@@ -342,6 +342,26 @@ namespace NppOmniMark.UI
             _settings.HardwareAccelerationEnabled = _hardwareAccelerationCheck.Checked;
 
             DialogResult = DialogResult.OK;
+        }
+
+        private Font TrackFont(Font font)
+        {
+            _ownedFonts.Add(font);
+            return font;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                for (int i = 0; i < _ownedFonts.Count; i++)
+                {
+                    _ownedFonts[i].Dispose();
+                }
+                _ownedFonts.Clear();
+            }
+
+            base.Dispose(disposing);
         }
     }
 }

@@ -12,13 +12,9 @@ permissions:
   contents: read
 
 jobs:
-  frontend-and-host:
-    name: Build & Test (${{ matrix.platform }})
-    runs-on: windows-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        platform: [x64, x86]
+  frontend:
+    name: Frontend Lint, Test & Build
+    runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
@@ -35,6 +31,10 @@ jobs:
         working-directory: frontend
         run: npm ci
 
+      - name: Lint frontend (ESLint)
+        working-directory: frontend
+        run: npm run lint
+
       - name: Run frontend unit tests (Vitest)
         working-directory: frontend
         run: npm test
@@ -43,17 +43,49 @@ jobs:
         working-directory: frontend
         run: npm run build
 
+      - name: Upload built frontend assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-assets
+          path: NppOmniMark/assets
+          retention-days: 1
+
+  host:
+    name: Host Build & xUnit (${{ matrix.platform }})
+    needs: frontend
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [x64, x86]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download built frontend assets
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-assets
+          path: NppOmniMark/assets
+
       - name: Setup MSBuild
         uses: microsoft/setup-msbuild@v2
 
-      - name: Setup NuGet
-        uses: NuGet/setup-nuget@v2
-
       - name: Restore NuGet packages
-        run: nuget restore NppOmniMark.sln
+        run: msbuild NppOmniMark.sln /t:Restore /v:minimal
 
       - name: Build NppOmniMark solution (Release | ${{ matrix.platform }})
         run: msbuild NppOmniMark.sln /t:Rebuild /p:Configuration=Release /p:Platform=${{ matrix.platform }} /v:minimal
 
-      - name: Execute C# Host Unit Test Suite (${{ matrix.platform }})
-        run: .\NppOmniMark.Tests\bin\Release-${{ matrix.platform }}\NppOmniMark.Tests.exe
+      - name: Execute C# Host xUnit Suite (${{ matrix.platform }})
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $runnerName = if ("${{ matrix.platform }}" -eq "x86") { "xunit.console.x86.exe" } else { "xunit.console.exe" }
+          $runner = Join-Path $env:USERPROFILE ".nuget\packages\xunit.runner.console\2.9.2\tools\net472\$runnerName"
+          if (-not (Test-Path -LiteralPath $runner)) {
+              throw "xUnit console runner not found at $runner"
+          }
+          & $runner ".\NppOmniMark.Tests\bin\Release-${{ matrix.platform }}\NppOmniMark.Tests.dll" -noshadow
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
