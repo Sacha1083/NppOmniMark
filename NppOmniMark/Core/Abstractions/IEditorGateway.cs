@@ -18,12 +18,14 @@ namespace NppOmniMark.Core.Abstractions
         IntPtr GetCurrentScintilla();
 
         /// <summary>
-        /// Reads the full active document text encoded as UTF-8 directly from Scintilla's internal buffer
-        /// using <c>SCI_GETCHARACTERPOINTER</c> and unsafe pointer arithmetic.
-        /// Completely avoids intermediate large byte array allocations on the Large Object Heap (LOH).
+        /// Reads the full active document text encoded as UTF-8 directly from Scintilla's internal buffer.
         /// </summary>
-        /// <returns>The complete decoded document text as a string.</returns>
         string ReadDocumentText();
+
+        /// <summary>
+        /// Reads up to <paramref name="maxBytes"/> bytes of UTF-8 text from Scintilla without splitting multi-byte characters.
+        /// </summary>
+        string ReadDocumentText(int maxBytes, out bool isTruncated);
 
         /// <summary>
         /// Captures an immutable snapshot of the active document's metadata, including file path,

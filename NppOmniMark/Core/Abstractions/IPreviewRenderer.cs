@@ -63,34 +63,49 @@ namespace NppOmniMark.Core.Abstractions
         event EventHandler<bool> OnHudVisibilityChanged;
 
         /// <summary>
+        /// Occurs when the user changes the WebView2 zoom level.
+        /// </summary>
+        event EventHandler<double> OnZoomFactorChanged;
+
+        /// <summary>
         /// Initializes the underlying WebView2 environment and CoreWebView2 control asynchronously.
-        /// Configures runtime loader search paths, user data folders, and virtual host mappings.
         /// </summary>
         Task InitializeAsync();
 
         /// <summary>
+        /// Applies a saved zoom factor to the WebView2 surface.
+        /// </summary>
+        void SetZoomFactor(double zoomFactor);
+
+        /// <summary>
         /// Dispatches a serialized <c>RENDER_MD</c> envelope to WebView2.
         /// </summary>
-        /// <param name="payload">Payload containing Markdown source, metadata, and reason.</param>
         void SendMarkdownUpdate(RenderMarkdownPayload payload);
 
         /// <summary>
-        /// Dispatches a serialized <c>SYNC_SCROLL</c> envelope to WebView2 to synchronize the preview position.
+        /// Dispatches a serialized <c>SYNC_SCROLL</c> envelope to WebView2.
         /// </summary>
-        /// <param name="payload">Payload containing visible line and caret metrics.</param>
         void SendScrollSync(SyncScrollPayload payload);
 
         /// <summary>
-        /// Dispatches a serialized <c>APPLY_THEME</c> envelope to WebView2 containing editor color definitions.
+        /// Dispatches a serialized <c>APPLY_THEME</c> envelope to WebView2.
         /// </summary>
-        /// <param name="theme">Current theme parameters.</param>
         void SendThemeUpdate(EditorTheme theme);
 
         /// <summary>
-        /// Dispatches a serialized <c>SET_HUD_VISIBLE</c> envelope to WebView2 to restore the persisted HUD state.
+        /// Dispatches a serialized <c>SET_HUD_VISIBLE</c> envelope to WebView2.
         /// </summary>
-        /// <param name="visible"><c>true</c> if the HUD metrics bar should be expanded; <c>false</c> if collapsed.</param>
         void SendHudVisibility(bool visible);
+
+        /// <summary>
+        /// Dispatches a serialized <c>SET_LANGUAGE</c> envelope to WebView2.
+        /// </summary>
+        void SendLanguageUpdate(string languageCode);
+
+        /// <summary>
+        /// Refreshes native WinForms labels and captions for the active UI language.
+        /// </summary>
+        void UpdateLocalizedUi();
 
         /// <summary>
         /// Dynamically registers or updates the virtual host folder mapping for <c>https://npp-workspace.local</c>

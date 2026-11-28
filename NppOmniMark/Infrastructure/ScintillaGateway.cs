@@ -9,13 +9,10 @@ using NppOmniMark.Core.Models;
 namespace NppOmniMark.Infrastructure
 {
     /// <summary>
-    /// High-performance, zero-allocation native gateway implementing <see cref="IEditorGateway"/>.
-    /// Directly communicates with Scintilla and Notepad++ Win32 window handles via P/Invoke.
-    /// Provides zero-LOH-allocation UTF-8 document extraction directly from Scintilla's internal buffer.
+    /// Native gateway implementing <see cref="IEditorGateway"/> via Win32 SendMessage calls to Scintilla and Notepad++.
     /// </summary>
     public sealed class ScintillaGateway : IEditorGateway
     {
-        // Scintilla message constants (explicit definitions ensure safety regardless of template enum changes)
         public const uint SCI_GETLENGTH = 2006;
         public const uint SCI_GETCURRENTPOS = 2008;
         public const uint SCI_GETFIRSTVISIBLELINE = 2152;
@@ -30,7 +27,6 @@ namespace NppOmniMark.Infrastructure
         public const uint SCI_SETFIRSTVISIBLELINE = 2613;
         public const int STYLE_DEFAULT = 32;
 
-        // Notepad++ message constants
         public const uint NPPM_ISDARKMODEENABLED = (uint)(NppMsg.NPPMSG + 107);
         private const int MaxPathBufferSize = 260 * 4;
 
@@ -47,28 +43,46 @@ namespace NppOmniMark.Infrastructure
         }
 
         /// <inheritdoc />
-        public unsafe string ReadDocumentText()
+        public string ReadDocumentText()
         {
+            return ReadDocumentText(int.MaxValue, out _);
+        }
+
+        /// <inheritdoc />
+        public unsafe string ReadDocumentText(int maxBytes, out bool isTruncated)
+        {
+            isTruncated = false;
+
             IntPtr scintillaHandle = GetCurrentScintilla();
             if (scintillaHandle == IntPtr.Zero)
                 return string.Empty;
 
-            // 1. Query the length of the document in bytes.
             IntPtr lengthPtr = Win32.SendMessage(scintillaHandle, SCI_GETLENGTH, IntPtr.Zero, IntPtr.Zero);
-            int byteLength = lengthPtr.ToInt32();
-            if (byteLength <= 0)
+            long rawByteLength = lengthPtr.ToInt64();
+            if (rawByteLength <= 0)
                 return string.Empty;
 
-            // 2. Query direct pointer to Scintilla's contiguous internal buffer (SCI_GETCHARACTERPOINTER = 2520).
             IntPtr charPtr = Win32.SendMessage(scintillaHandle, SCI_GETCHARACTERPOINTER, IntPtr.Zero, IntPtr.Zero);
             if (charPtr == IntPtr.Zero)
                 return string.Empty;
 
-            // 3. Decode UTF-8 string directly from native memory without intermediate managed byte[] allocation on LOH.
             byte* nativeBytes = (byte*)charPtr.ToPointer();
+            int totalBytes = rawByteLength > int.MaxValue ? int.MaxValue : (int)rawByteLength;
+            int bytesToDecode = totalBytes;
+
+            // Truncate raw UTF-8 bytes before decoding so oversized files never allocate huge managed strings.
+            if (maxBytes > 0 && rawByteLength > maxBytes)
+            {
+                isTruncated = true;
+                bytesToDecode = Utf8ByteHelper.AlignTruncationLength(nativeBytes, totalBytes, maxBytes);
+            }
+
+            if (bytesToDecode <= 0)
+                return string.Empty;
+
             try
             {
-                return Encoding.UTF8.GetString(nativeBytes, byteLength);
+                return Encoding.UTF8.GetString(nativeBytes, bytesToDecode);
             }
             catch (Exception ex)
             {
@@ -172,7 +186,6 @@ namespace NppOmniMark.Infrastructure
                 isDarkMode = (res.ToInt64() != 0);
             }
 
-            // Defaults in case Scintilla handle is temporarily unavailable
             RgbColor editorBg = isDarkMode ? new RgbColor(30, 30, 30) : new RgbColor(255, 255, 255);
             RgbColor editorFg = isDarkMode ? new RgbColor(220, 220, 220) : new RgbColor(30, 30, 30);
 
@@ -190,7 +203,6 @@ namespace NppOmniMark.Infrastructure
                     editorFg = RgbColor.FromColorRef(fgVal);
             }
 
-            // If background is dark (or dark mode flag active), adjust UI palette to match
             bool effectiveDark = isDarkMode || (editorBg.Luminance < 128.0);
 
             RgbColor panelBg = effectiveDark ? new RgbColor(37, 37, 38) : new RgbColor(245, 245, 245);
@@ -208,7 +220,6 @@ namespace NppOmniMark.Infrastructure
             if (scintillaHandle == IntPtr.Zero || logicalLine < 0)
                 return;
 
-            // Convert logical document line to visible display line (accounting for code folds)
             IntPtr displayLine = Win32.SendMessage(scintillaHandle, SCI_VISIBLEFROMDOCLINE, (IntPtr)logicalLine, IntPtr.Zero);
             IntPtr currentFirstVisible = Win32.SendMessage(scintillaHandle, SCI_GETFIRSTVISIBLELINE, IntPtr.Zero, IntPtr.Zero);
             if (currentFirstVisible != displayLine)

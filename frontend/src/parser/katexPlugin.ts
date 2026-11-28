@@ -4,6 +4,7 @@ import type StateBlock from 'markdown-it/lib/rules_block/state_block.mjs';
 import type StateInline from 'markdown-it/lib/rules_inline/state_inline.mjs';
 import type Token from 'markdown-it/lib/token.mjs';
 import { cyrb53 } from '../utils/hash';
+import { escapeHtml, escapeHtmlAttr } from '../utils/html';
 import { LruCache, type CacheStats } from '../utils/lruCache';
 
 /**
@@ -75,18 +76,6 @@ export function renderKatexExpression(
   }
 
   return `<span class="math-inline katex-inline" data-render-hash="${hash}">${innerHtml}</span>`;
-}
-
-function escapeHtml(str: string): string {
-  return str
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
-function escapeHtmlAttr(str: string): string {
-  return escapeHtml(str).replace(/'/g, '&#39;');
 }
 
 /**

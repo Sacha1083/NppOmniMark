@@ -6,20 +6,18 @@ using System.Threading.Tasks;
 using NppOmniMark.Core.Abstractions;
 using NppOmniMark.Core.Models;
 using NppOmniMark.Core.Pipeline;
+using Xunit;
 
 namespace NppOmniMark.Tests
 {
-    /// <summary>
-    /// Unit tests verifying <see cref="PreviewCoordinator"/> zero-CPU background guarantees when hidden
-    /// and 150 ms anti-rebound bidirectional scroll synchronization protection.
-    /// </summary>
-    public static class PreviewCoordinatorTests
+    public sealed class PreviewCoordinatorTests
     {
         private sealed class FakeEditorGateway : IEditorGateway
         {
             public int ReadDocumentTextCallCount;
             public int ScrollToDocumentLineCallCount;
             public long LastScrolledLine = -1;
+            public bool ForceTruncated;
             public string DocumentText = "# Live Preview\r\nParagraph content.";
             public DocumentMetadata Metadata = new DocumentMetadata(
                 new IntPtr(1),
@@ -32,9 +30,12 @@ namespace NppOmniMark.Tests
 
             public IntPtr GetCurrentScintilla() => new IntPtr(1001);
 
-            public string ReadDocumentText()
+            public string ReadDocumentText() => ReadDocumentText(int.MaxValue, out _);
+
+            public string ReadDocumentText(int maxBytes, out bool isTruncated)
             {
                 Interlocked.Increment(ref ReadDocumentTextCallCount);
+                isTruncated = ForceTruncated;
                 return DocumentText;
             }
 
@@ -65,12 +66,14 @@ namespace NppOmniMark.Tests
 
             public readonly List<RenderMarkdownPayload> SentMarkdownPayloads = new List<RenderMarkdownPayload>();
             public readonly List<SyncScrollPayload> SentScrollPayloads = new List<SyncScrollPayload>();
+            public readonly List<string> MappedWorkspaces = new List<string>();
             public readonly ManualResetEventSlim MarkdownUpdateReceived = new ManualResetEventSlim(false);
 
             public event EventHandler<PreviewScrolledEventArgs> OnPreviewScrolled;
             public event EventHandler OnWebViewReady;
             public event EventHandler<string> OnExternalLinkRequested;
             public event EventHandler<bool> OnHudVisibilityChanged;
+            public event EventHandler<double> OnZoomFactorChanged;
 
             public void SendMarkdownUpdate(RenderMarkdownPayload payload)
             {
@@ -90,49 +93,30 @@ namespace NppOmniMark.Tests
             }
 
             public Task InitializeAsync() => Task.CompletedTask;
+            public void SetZoomFactor(double zoomFactor) { }
             public void OpenDevTools() { }
             public void SendThemeUpdate(EditorTheme theme) { }
-            public void SendScrollSyncEnabled(bool enabled) { }
             public void SendHudVisibility(bool visible) { }
-            public void UpdateWorkspaceMapping(string directoryPath) { }
+            public void SendLanguageUpdate(string languageCode) { }
+            public void UpdateLocalizedUi() { }
+            public void UpdateWorkspaceMapping(string directoryPath) => MappedWorkspaces.Add(directoryPath);
             public Task<bool> ExportToPdfInteractiveAsync(string currentFilePath) => Task.FromResult(true);
             public void RequestHtmlExport(string currentFilePath) { }
 
-            public void SimulatePreviewScrolled(long line, double ratio = 0.5)
-            {
-                OnPreviewScrolled?.Invoke(this, new PreviewScrolledEventArgs(line));
-            }
-
-            public void SimulateWebViewReady()
-            {
-                OnWebViewReady?.Invoke(this, EventArgs.Empty);
-            }
-
-            public void SimulateExternalLink(string url)
-            {
-                OnExternalLinkRequested?.Invoke(this, url);
-            }
-
-            public void SimulateHudVisibilityChanged(bool visible)
-            {
-                OnHudVisibilityChanged?.Invoke(this, visible);
-            }
+            public void SimulatePreviewScrolled(long line) => OnPreviewScrolled?.Invoke(this, new PreviewScrolledEventArgs(line));
+            public void SimulateWebViewReady() => OnWebViewReady?.Invoke(this, EventArgs.Empty);
+            public void SimulateExternalLink(string url) => OnExternalLinkRequested?.Invoke(this, url);
+            public void SimulateHudVisibilityChanged(bool visible) => OnHudVisibilityChanged?.Invoke(this, visible);
+            public void SimulateZoomChanged(double zoom) => OnZoomFactorChanged?.Invoke(this, zoom);
 
             public void Dispose() { }
         }
 
-        /// <summary>
-        /// Verifies the strict 0% CPU background guarantee: when <c>IPreviewRenderer.IsVisible == false</c>,
-        /// <c>PreviewCoordinator</c> never calls <c>IEditorGateway.ReadDocumentText()</c> or sends IPC messages.
-        /// </summary>
-        public static void ZeroCpuGuaranteeWhenPreviewIsHidden()
+        [Fact]
+        public void ZeroCpuGuaranteeWhenPreviewIsHidden()
         {
             var gateway = new FakeEditorGateway();
-            var renderer = new FakePreviewRenderer
-            {
-                IsVisible = false,
-                IsReady = true
-            };
+            var renderer = new FakePreviewRenderer { IsVisible = false, IsReady = true };
 
             using (var debouncer = new AdaptiveDebouncer(syncContext: null))
             using (var coordinator = new PreviewCoordinator(gateway, renderer, debouncer))
@@ -146,79 +130,110 @@ namespace NppOmniMark.Tests
                 coordinator.HandleBufferActivated();
                 Thread.Sleep(100);
 
-                TestAssert.AreEqual(0, gateway.ReadDocumentTextCallCount,
-                    "ReadDocumentText() must NEVER be called when IsVisible == false");
-                TestAssert.AreEqual(0, renderer.SentMarkdownPayloads.Count,
-                    "No RENDER_MARKDOWN payloads should be emitted when hidden");
-                TestAssert.AreEqual(0, renderer.SentScrollPayloads.Count,
-                    "No SYNC_SCROLL payloads should be emitted when hidden");
+                Assert.Equal(0, gateway.ReadDocumentTextCallCount);
+                Assert.Empty(renderer.SentMarkdownPayloads);
+                Assert.Empty(renderer.SentScrollPayloads);
             }
         }
 
-        /// <summary>
-        /// Verifies that when the panel is visible and ready, document modifications read the buffer
-        /// and dispatch the rendered Markdown payload after the adaptive debounce window.
-        /// </summary>
-        public static void DispatchesMarkdownRenderWhenVisibleAndReady()
+        [Fact]
+        public void DispatchesMarkdownRenderWhenVisibleAndReady()
         {
             var gateway = new FakeEditorGateway();
-            var renderer = new FakePreviewRenderer
-            {
-                IsVisible = true,
-                IsReady = true
-            };
+            var renderer = new FakePreviewRenderer { IsVisible = true, IsReady = true };
 
             using (var debouncer = new AdaptiveDebouncer(syncContext: null))
             using (var coordinator = new PreviewCoordinator(gateway, renderer, debouncer))
             {
                 coordinator.HandleDocumentModified();
 
-                bool received = renderer.MarkdownUpdateReceived.Wait(TimeSpan.FromMilliseconds(1500));
-                TestAssert.IsTrue(received, "Expected SendMarkdownUpdate to be called after debounce");
-                TestAssert.AreEqual(1, gateway.ReadDocumentTextCallCount, "ReadDocumentText called once");
-                TestAssert.AreEqual(1, renderer.SentMarkdownPayloads.Count, "One markdown payload sent");
-                TestAssert.AreEqual(gateway.DocumentText, renderer.SentMarkdownPayloads[0].Markdown, "Markdown content matches");
+                Assert.True(renderer.MarkdownUpdateReceived.Wait(TimeSpan.FromMilliseconds(1500)));
+                Assert.Equal(1, gateway.ReadDocumentTextCallCount);
+                Assert.Single(renderer.SentMarkdownPayloads);
+                Assert.Equal(gateway.DocumentText, renderer.SentMarkdownPayloads[0].Markdown);
             }
         }
 
-        /// <summary>
-        /// Verifies that the 150 ms anti-rebound exclusion window prevents infinite ping-pong scroll loops
-        /// between Scintilla and WebView2 in both directions.
-        /// </summary>
-        public static void AntiReboundGuardPreventsBidirectionalScrollLoops()
+        [Fact]
+        public void AntiReboundGuardPreventsBidirectionalScrollLoops()
         {
             var gateway = new FakeEditorGateway();
-            var renderer = new FakePreviewRenderer
-            {
-                IsVisible = true,
-                IsReady = true
-            };
+            var renderer = new FakePreviewRenderer { IsVisible = true, IsReady = true };
 
             using (var debouncer = new AdaptiveDebouncer(syncContext: null))
             using (var coordinator = new PreviewCoordinator(gateway, renderer, debouncer))
             {
-                // 1. Preview scrolls to line 85 -> Editor scrolls immediately
-                renderer.SimulatePreviewScrolled(85, 0.7);
-                TestAssert.AreEqual(1, gateway.ScrollToDocumentLineCallCount, "Preview scroll forwards to editor");
-                TestAssert.AreEqual(85L, gateway.LastScrolledLine, "Target logical line forwarded");
+                renderer.SimulatePreviewScrolled(85);
+                Assert.Equal(1, gateway.ScrollToDocumentLineCallCount);
+                Assert.Equal(85L, gateway.LastScrolledLine);
 
-                // Immediate SCN_UPDATEUI echo from Scintilla within < 150 ms must be suppressed
                 coordinator.HandleViewportUpdated();
-                TestAssert.AreEqual(0, renderer.SentScrollPayloads.Count,
-                    "Anti-rebound guard must block editor-to-preview echo within 150 ms");
+                Assert.Empty(renderer.SentScrollPayloads);
 
-                // 2. Wait for the 150 ms exclusion window to expire
                 Thread.Sleep(180);
 
-                // Now a legitimate editor scroll must be forwarded to WebView2
                 coordinator.HandleViewportUpdated();
-                TestAssert.AreEqual(1, renderer.SentScrollPayloads.Count,
-                    "Editor scroll after exclusion window must be forwarded to preview");
+                Assert.Single(renderer.SentScrollPayloads);
 
-                // Immediate PREVIEW_SCROLLED echo from WebView2 within < 150 ms must be suppressed
-                renderer.SimulatePreviewScrolled(90, 0.75);
-                TestAssert.AreEqual(1, gateway.ScrollToDocumentLineCallCount,
-                    "Anti-rebound guard must block preview-to-editor echo within 150 ms");
+                renderer.SimulatePreviewScrolled(90);
+                Assert.Equal(1, gateway.ScrollToDocumentLineCallCount);
+            }
+        }
+
+        [Fact]
+        public void DisablingScrollSyncBlocksBothDirections()
+        {
+            var gateway = new FakeEditorGateway();
+            var renderer = new FakePreviewRenderer { IsVisible = true, IsReady = true };
+
+            using (var debouncer = new AdaptiveDebouncer(syncContext: null))
+            using (var coordinator = new PreviewCoordinator(gateway, renderer, debouncer))
+            {
+                coordinator.IsScrollSyncEnabled = false;
+
+                coordinator.HandleViewportUpdated();
+                renderer.SimulatePreviewScrolled(42);
+
+                Assert.Empty(renderer.SentScrollPayloads);
+                Assert.Equal(0, gateway.ScrollToDocumentLineCallCount);
+            }
+        }
+
+        [Fact]
+        public void HandleBufferActivatedMapsWorkspaceAndPropagatesTruncation()
+        {
+            var gateway = new FakeEditorGateway { ForceTruncated = true };
+            var renderer = new FakePreviewRenderer { IsVisible = true, IsReady = true };
+
+            using (var debouncer = new AdaptiveDebouncer(syncContext: null))
+            using (var coordinator = new PreviewCoordinator(gateway, renderer, debouncer))
+            {
+                coordinator.HandleBufferActivated();
+
+                Assert.Single(renderer.MappedWorkspaces);
+                Assert.Equal(@"C:\Repo", renderer.MappedWorkspaces[0]);
+                Assert.Single(renderer.SentMarkdownPayloads);
+                Assert.True(renderer.SentMarkdownPayloads[0].IsTruncated);
+            }
+        }
+
+        [Fact]
+        public void BlocksUnsafeExternalLinksAndLaunchesAllowedUris()
+        {
+            var gateway = new FakeEditorGateway();
+            var renderer = new FakePreviewRenderer { IsVisible = true, IsReady = true };
+            var launched = new List<Uri>();
+
+            using (var debouncer = new AdaptiveDebouncer(syncContext: null))
+            using (var coordinator = new PreviewCoordinator(gateway, renderer, debouncer, uri => launched.Add(uri)))
+            {
+                renderer.SimulateExternalLink("file:///C:/Windows/System32/cmd.exe");
+                renderer.SimulateExternalLink("javascript:alert(1)");
+                renderer.SimulateExternalLink(@"\\evil\share\run.exe");
+                renderer.SimulateExternalLink("https://github.com/Sacha1083/NppOmniMark");
+
+                Assert.Single(launched);
+                Assert.Equal("https://github.com/Sacha1083/NppOmniMark", launched[0].AbsoluteUri);
             }
         }
     }

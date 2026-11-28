@@ -25,6 +25,8 @@ import ini from 'highlight.js/lib/languages/ini';
 import plaintext from 'highlight.js/lib/languages/plaintext';
 
 import { cyrb53 } from '../utils/hash';
+import { escapeHtml } from '../utils/html';
+import { sanitizePreviewHtml } from '../utils/htmlSanitizer';
 import { getUiStrings } from '../i18n/strings';
 import { lineMapPlugin } from './lineMapPlugin';
 import { workspaceAssetPlugin, type MarkdownRenderEnv } from './workspaceAssetPlugin';
@@ -77,14 +79,6 @@ function registerHighlightLanguages(): void {
   hljs.registerAliases(['patch'], { languageName: 'diff' });
   hljs.registerAliases(['toml', 'cfg', 'conf'], { languageName: 'ini' });
   hljs.registerAliases(['text', 'txt'], { languageName: 'plaintext' });
-}
-
-function escapeHtml(raw: string): string {
-  return raw
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
 }
 
 function slugifyHeading(text: string): string {
@@ -310,10 +304,11 @@ export class MarkdownEngine {
   }
 
   /**
-   * Renders a full Markdown document into an HTML string with line maps, memoized KaTeX,
-   * synchronous/asynchronous Mermaid containers, and workspace-mapped local image URLs.
+   * Renders a Markdown document into sanitized HTML with line maps, memoized KaTeX,
+   * Mermaid containers, and workspace-mapped local image URLs.
    */
   public render(markdownSource: string, env?: MarkdownRenderEnv): string {
-    return this.md.render(markdownSource, env || {});
+    const rawHtml = this.md.render(markdownSource, env || {});
+    return sanitizePreviewHtml(rawHtml);
   }
 }

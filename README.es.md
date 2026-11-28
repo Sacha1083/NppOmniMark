@@ -79,7 +79,7 @@ Tradicionalmente, la previsualización de Markdown en Notepad++ dependía de con
 
 ### ⚡ Streaming de búfer Scintilla Zero-LOH (`SCI_GETCHARACTERPOINTER`)
 - **Acceso directo al Gap Buffer:** En lugar de asignar arrays temporales `byte[]` mediante `SCI_GETTEXT`—lo cual en .NET Framework provoca que búferes $\ge 85{,}000$ bytes caigan en el **Large Object Heap (LOH)** desencadenando costosas recolecciones Gen 2—`ScintillaGateway` obtiene un puntero nativo directo mediante `SCI_GETCHARACTERPOINTER` (`2520`).
-- **Decodificación UTF-8 Zero-Copy:** La decodificación directa del puntero a `System.String` administrado mediante `new string((sbyte*)ptr, 0, length, Encoding.UTF8)` suprime asignaciones intermedias y elimina por completo la latencia de escritura en archivos de más de 100.000 líneas.
+- **Decodificación UTF-8 Zero-Copy y Límite Seguro de 5 MB:** La decodificación directa mediante `Encoding.UTF8.GetString(nativeBytes, bytesToDecode)` recorta el búfer en crudo a 5 MB respetando límites UTF-8 multibyte antes de asignar cadenas en memoria administrada, eliminando latencia en archivos gigantes.
 - **Controlador Debounce Adaptativo:** Despacha actualizaciones con umbrales autoajustables:
   - Archivos pequeños ($< 1{,}000$ líneas): **40 ms** (respuesta inmediata).
   - Archivos medianos ($1{,}000 - 5{,}000$ líneas): **120 ms**.
@@ -110,7 +110,8 @@ Tradicionalmente, la previsualización de Markdown en Notepad++ dependía de con
 - **Mapeo de host virtual dedicado:**
   - `https://npp-markdown.local/`: Mapea a la carpeta local de solo lectura `assets/` del plugin (scripts empaquetados, estilos y 20 fuentes KaTeX `.woff2`).
   - `https://npp-workspace.local/`: Mapea dinámicamente al directorio del archivo Markdown abierto, permitiendo resolver rutas relativas de imágenes (`![Arquitectura](./docs/images/arch.png)`) de forma segura.
-- **Contención de enlaces externos:** Intercepta `NavigationStarting` y `NewWindowRequested`, redirigiendo enlaces externos (`http://`, `https://`, `mailto:`) al navegador predeterminado del sistema bajo una estricta directiva CSP.
+- **Sanitización XSS y CSP Estricta:** El HTML incrustado en Markdown se sanitiza con **DOMPurify** (conservando checkboxes GFM, MathML de KaTeX y etiquetas SVG de Mermaid mientras bloquea `<script>`, `<iframe>`, `<meta>` y handlers inline `on*`), junto con una CSP sin `'unsafe-inline'` en scripts.
+- **Contención de enlaces externos:** Intercepta `NavigationStarting` y `NewWindowRequested`, validando cada URI con una lista blanca estricta en C# (`http://`, `https://`, `mailto:`) antes de abrir el navegador predeterminado del sistema.
 
 ### 🎨 Sincronización profunda con los temas de Notepad++ y Scintilla
 - **Extracción nativa de colores:** Lee los colores de Scintilla y Notepad++ mediante las APIs Win32 `COLORREF` (`NPPM_GETEDITORDEFAULTBACKGROUNDCOLOR`, `NPPM_GETEDITORDEFAULTFOREGROUNDCOLOR`).
@@ -230,29 +231,29 @@ Las preferencias se guardan automáticamente entre sesiones en:
 ### Requisitos Previos de Desarrollo (Solo para compilar desde el código fuente)
 - **Windows 10 / 11** con [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/).
 - **Node.js 20+** y `npm` *(únicamente para compilar los recursos estáticos del frontend)*.
-- **JetBrains Rider**, **Visual Studio 2022** o **MSBuild** con el paquete **.NET Framework 4.8 / 4.8.1 Developer Pack** *(únicamente para compilar la DLL en C#)*.
-- **NuGet CLI** (`nuget.exe` accesible en el PATH del sistema).
+- **JetBrains Rider**, **Visual Studio 2022** o **MSBuild** *(compila contra `.NET Framework 4.8` mediante paquetes NuGet de ensamblados de referencia, sin necesidad de `nuget.exe`)*.
 
-### 1. Compilar y Probar el Motor Frontend (`TypeScript + Vite`)
+### 1. Validar, Probar y Compilar el Motor Frontend (`TypeScript + Vite`)
 ```powershell
 cd frontend
 npm ci
+npm run lint      # Ejecuta ESLint sobre src/ y tests/
 npm test          # Ejecuta los tests unitarios con Vitest
 npm run build     # Compila el bundle offline y los assets en ../NppOmniMark/assets/
 cd ..
 ```
 
-### 2. Compilar y Probar el Host C# (`MSBuild`)
+### 2. Compilar y Probar el Host C# (`MSBuild + xUnit`)
 ```powershell
-# Restaurar paquetes NuGet (WebView2 SDK, UnmanagedExports)
-nuget restore NppOmniMark.sln
+# Restaurar paquetes NuGet (WebView2 SDK, UnmanagedExports, xUnit, ref assemblies .NET 4.8)
+msbuild NppOmniMark.sln /t:Restore /v:minimal
 
 # Compilar versiones Release para x64 y x86
 msbuild NppOmniMark.sln /t:Rebuild /p:Configuration=Release /p:Platform=x64 /v:minimal
 msbuild NppOmniMark.sln /t:Rebuild /p:Configuration=Release /p:Platform=x86 /v:minimal
 
-# Ejecutar la suite automatizada de pruebas unitarias
-.\NppOmniMark.Tests\bin\Release-x64\NppOmniMark.Tests.exe
+# Ejecutar la suite xUnit del host (x64)
+& "$env:USERPROFILE\.nuget\packages\xunit.runner.console\2.9.2\tools\net472\xunit.console.exe" .\NppOmniMark.Tests\bin\Release-x64\NppOmniMark.Tests.dll -noshadow
 ```
 
 ### 3. Script Automatizado de Compilación y Despliegue (`deploy-local.ps1`)
@@ -279,19 +280,21 @@ La integración continua está automatizada mediante **GitHub Actions** ([`.gith
 Ejecuta las pruebas localmente:
 
 ```powershell
-# 1. Pruebas del Frontend (Vitest)
+# 1. Lint y Pruebas del Frontend (ESLint + Vitest)
+npm.cmd run lint --prefix frontend
 npm.cmd test --prefix frontend
 
-# 2. Pruebas Unitarias del Host (C# - x64)
-.\NppOmniMark.Tests\bin\Release-x64\NppOmniMark.Tests.exe
+# 2. Pruebas Unitarias del Host (C# xUnit - x64)
+& "$env:USERPROFILE\.nuget\packages\xunit.runner.console\2.9.2\tools\net472\xunit.console.exe" .\NppOmniMark.Tests\bin\Release-x64\NppOmniMark.Tests.dll -noshadow
 ```
 
 Las pruebas verifican:
-- **`FastJsonSerializerTests`**: Serialización y deserialización JSON sin asignaciones ni reflexión.
+- **`ExternalLinkValidatorTests` y `Utf8TruncationTests`**: Validación estricta de esquemas URI (`http`/`https`/`mailto`) y truncado seguro en límites UTF-8 multibyte.
+- **`FastJsonSerializerTests`**: Serialización y parseo JSON sin reflexión para IPC, ajustes y recursos de localización embebidos.
 - **`AdaptiveDebouncerTests`**: Aceleración y throttling dinámico según el número de líneas.
-- **`PreviewCoordinatorTests`**: Comprobación estricta de 0.0% CPU cuando el panel está inactivo.
-- **`RgbColorAndThemeTests`**: Decodificación de colores Win32 `COLORREF` y resolución de los 12 idiomas.
-- **Suite Vitest Frontend**: Prevención de colisiones en `cyrb53`, caché LRU, pipeline de renderizado y reconciliación con `morphdom`.
+- **`PreviewCoordinatorTests`**: Comprobación de 0.0% CPU en segundo plano, bloqueo bidireccional de scroll, cambio de pestaña, truncado y guarda antirrebote.
+- **`PluginSettingsTests`, `LocalizationTests` y `RgbColorAndThemeTests`**: Decodificación `COLORREF`, guardado atómico, rechazo de enums inválidos y cobertura íntegra de los 12 idiomas embebidos.
+- **Suite Vitest Frontend**: Sanitización XSS con DOMPurify, carga perezosa de Mermaid, exportación HTML independiente, `ThemeManager`, `cyrb53`, caché LRU y reconciliación con `morphdom`.
 
 ---
 

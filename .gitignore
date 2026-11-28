@@ -480,6 +480,7 @@ fabric.properties
 
 ### Frontend (TypeScript + Vite) & WebView2 Runtime ###
 dist/
+NppOmniMark/assets/
 frontend/node_modules/
 frontend/dist/
 frontend/.vite/

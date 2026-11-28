@@ -15,20 +15,9 @@ import {
 } from './parser/mermaidManager';
 import { reconcilePreviewDom } from './dom/reconciler';
 import { ScrollSyncController } from './dom/scrollSync';
+import { buildStandaloneHtmlDocument, extractFileName } from './export/standaloneHtmlExporter';
 import { getUiStrings, setUiLanguage } from './i18n/strings';
 import { ThemeManager } from './theme/themeManager';
-
-/**
- * Extracts the filename portion from a Windows or POSIX path for compact HUD display.
- */
-function extractFileName(filePath: string): string {
-    if (!filePath) {
-        return getUiStrings().untitled;
-    }
-    const normalized = filePath.replace(/\\/g, '/');
-    const lastSlash = normalized.lastIndexOf('/');
-    return lastSlash >= 0 ? normalized.slice(lastSlash + 1) : normalized;
-}
 
 /**
  * Main application coordinator inside the WebView2 runtime.
@@ -37,6 +26,7 @@ class PreviewApplication {
     private readonly markdownEngine = new MarkdownEngine();
     private readonly scrollSync: ScrollSyncController;
     private readonly themeManager: ThemeManager;
+    private readonly copyResetTimers = new WeakMap<HTMLButtonElement, number>();
 
     private readonly hudBar: HTMLElement;
     private readonly hudFile: HTMLElement;
@@ -102,7 +92,6 @@ class PreviewApplication {
         this.bindUiEvents();
         this.bindHostIpcListener();
 
-        // Notify C# PreviewDockingForm that the DOM and IPC bridge are ready
         postHostMessage({ type: 'WEBVIEW_READY' });
     }
 
@@ -119,8 +108,9 @@ class PreviewApplication {
             postHostMessage({ type: 'EXPORT_PDF_REQUESTED' });
         });
 
+        // Route HUD HTML export through the host so it always captures the active buffer path.
         this.hudExportHtmlBtn.addEventListener('click', () => {
-            this.emitStandaloneHtmlExport();
+            postHostMessage({ type: 'EXPORT_HTML_REQUESTED' });
         });
 
         this.hudToggleBtn.addEventListener('click', () => {
@@ -139,7 +129,6 @@ class PreviewApplication {
                 return;
             }
 
-            // 1. Delegated handler for code block "Copy" buttons
             const copyButton = target.closest<HTMLButtonElement>('.code-copy-btn');
             if (copyButton) {
                 event.preventDefault();
@@ -147,7 +136,6 @@ class PreviewApplication {
                 return;
             }
 
-            // 2. Delegated handler for links (internal anchors vs external URLs)
             const anchor = target.closest<HTMLAnchorElement>('a[href]');
             if (anchor) {
                 this.handleAnchorClick(event, anchor);
@@ -160,25 +148,38 @@ class PreviewApplication {
         const codeElement = wrapper?.querySelector('pre code');
         const codeText = codeElement?.textContent ?? '';
 
+        let copied = false;
         try {
             if (navigator.clipboard && navigator.clipboard.writeText) {
                 await navigator.clipboard.writeText(codeText);
+                copied = true;
             } else {
-                this.fallbackCopyText(codeText);
+                copied = this.fallbackCopyText(codeText);
             }
-
-            button.textContent = getUiStrings().copiedCode;
-            button.classList.add('copied');
-            window.setTimeout(() => {
-                button.textContent = getUiStrings().copyCode;
-                button.classList.remove('copied');
-            }, 1500);
         } catch {
-            this.fallbackCopyText(codeText);
+            copied = this.fallbackCopyText(codeText);
         }
+
+        if (!copied) {
+            return;
+        }
+
+        const existingTimer = this.copyResetTimers.get(button);
+        if (existingTimer !== undefined) {
+            window.clearTimeout(existingTimer);
+        }
+
+        button.textContent = getUiStrings().copiedCode;
+        button.classList.add('copied');
+        const timerId = window.setTimeout(() => {
+            this.copyResetTimers.delete(button);
+            button.textContent = getUiStrings().copyCode;
+            button.classList.remove('copied');
+        }, 1500);
+        this.copyResetTimers.set(button, timerId);
     }
 
-    private fallbackCopyText(text: string): void {
+    private fallbackCopyText(text: string): boolean {
         const textArea = document.createElement('textarea');
         textArea.value = text;
         textArea.style.position = 'fixed';
@@ -187,7 +188,9 @@ class PreviewApplication {
         textArea.focus();
         textArea.select();
         try {
-            document.execCommand('copy');
+            return document.execCommand('copy');
+        } catch {
+            return false;
         } finally {
             document.body.removeChild(textArea);
         }
@@ -199,7 +202,6 @@ class PreviewApplication {
             return;
         }
 
-        // Internal heading anchor navigation
         if (rawHref.startsWith('#')) {
             event.preventDefault();
             const targetId = decodeURIComponent(rawHref.slice(1));
@@ -213,7 +215,6 @@ class PreviewApplication {
             return;
         }
 
-        // External HTTP/HTTPS/mailto links are delegated to the C# host for safe OS browser launch
         if (/^(?:https?:|mailto:)/i.test(rawHref)) {
             event.preventDefault();
             postHostMessage({
@@ -223,7 +224,6 @@ class PreviewApplication {
             return;
         }
 
-        // Prevent arbitrary navigation away from the virtual preview host
         event.preventDefault();
     }
 
@@ -273,7 +273,7 @@ class PreviewApplication {
                     break;
 
                 case 'REQUEST_HTML_EXPORT':
-                    this.emitStandaloneHtmlExport();
+                    void this.emitStandaloneHtmlExport();
                     break;
 
                 case 'SET_HUD_VISIBLE':
@@ -298,18 +298,10 @@ class PreviewApplication {
         const t = setUiLanguage(rawLanguage);
         document.documentElement.setAttribute('lang', t.language);
 
-        if (this.hudLabelLines) {
-            this.hudLabelLines.textContent = t.linesLabel;
-        }
-        if (this.hudLabelLn) {
-            this.hudLabelLn.textContent = t.lnLabel;
-        }
-        if (this.hudLabelRender) {
-            this.hudLabelRender.textContent = t.renderLabel;
-        }
-        if (this.hudLabelTheme) {
-            this.hudLabelTheme.textContent = t.themeLabel;
-        }
+        if (this.hudLabelLines) this.hudLabelLines.textContent = t.linesLabel;
+        if (this.hudLabelLn) this.hudLabelLn.textContent = t.lnLabel;
+        if (this.hudLabelRender) this.hudLabelRender.textContent = t.renderLabel;
+        if (this.hudLabelTheme) this.hudLabelTheme.textContent = t.themeLabel;
 
         this.hudTheme.textContent = this.themeManager.isDark ? t.themeDark : t.themeLight;
         const collapsed = this.hudBar.classList.contains('hud-collapsed');
@@ -336,67 +328,17 @@ class PreviewApplication {
         }
     }
 
-    private emitStandaloneHtmlExport(): void {
-        const html = this.buildStandaloneHtmlDocument();
+    private async emitStandaloneHtmlExport(): Promise<void> {
+        const html = await buildStandaloneHtmlDocument({
+            previewElement: this.previewContent,
+            filePath: this.lastRenderPayload?.filePath,
+            isDark: this.themeManager.isDark,
+            workspaceBaseUrl: this.lastRenderPayload?.workspaceBaseUrl
+        });
         postHostMessage({
             type: 'HTML_EXPORT_READY',
             html
         });
-    }
-
-    private buildStandaloneHtmlDocument(): string {
-        const title = extractFileName(this.lastRenderPayload?.filePath ?? 'Document');
-        const isDark = this.themeManager.isDark;
-        const rootInlineStyle = document.documentElement.getAttribute('style') ?? '';
-
-        const cssChunks: string[] = [];
-        for (let i = 0; i < document.styleSheets.length; i++) {
-            const sheet = document.styleSheets[i];
-            try {
-                const rules = sheet.cssRules;
-                for (let j = 0; j < rules.length; j++) {
-                    const ruleText = rules[j].cssText;
-                    // Strip local relative font @font-face declarations that would 404 in standalone files
-                    if (!ruleText.startsWith('@font-face') || ruleText.includes('data:font/')) {
-                        cssChunks.push(ruleText);
-                    }
-                }
-            } catch {
-                // Ignore cross-origin stylesheet access errors if any
-            }
-        }
-
-        // Clone preview content and strip interactive/editor-only UI artifacts
-        const clone = this.previewContent.cloneNode(true) as HTMLElement;
-        const copyButtons = clone.querySelectorAll('.code-copy-btn');
-        for (let i = 0; i < copyButtons.length; i++) {
-            copyButtons[i].remove();
-        }
-        const activeBlocks = clone.querySelectorAll('.active-cursor-block');
-        for (let i = 0; i < activeBlocks.length; i++) {
-            activeBlocks[i].classList.remove('active-cursor-block');
-        }
-
-        return [
-            '<!DOCTYPE html>',
-            `<html lang="en" data-theme="${isDark ? 'dark' : 'light'}" class="theme-${isDark ? 'dark' : 'light'}"${rootInlineStyle ? ` style="${rootInlineStyle.replace(/"/g, '&quot;')}"` : ''}>`,
-            '<head>',
-            '    <meta charset="UTF-8" />',
-            '    <meta name="viewport" content="width=device-width, initial-scale=1.0" />',
-            `    <title>${title.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</title>`,
-            '    <style>',
-            cssChunks.join('\n'),
-            '        html, body { height: auto !important; overflow: auto !important; }',
-            '        .standalone-container { max-width: 920px; margin: 0 auto; padding: 32px 24px 64px; }',
-            '    </style>',
-            '</head>',
-            '<body>',
-            '    <main class="standalone-container">',
-            `        <article class="markdown-body">${clone.innerHTML}</article>`,
-            '    </main>',
-            '</body>',
-            '</html>'
-        ].join('\n');
     }
 
     private scheduleSyncScroll(payload: SyncScrollPayload): void {
@@ -413,10 +355,8 @@ class PreviewApplication {
                 return;
             }
 
-            // 1. Perform DOM geometry reads and scroll first while layout is clean (avoids forced reflow)
+            // Read layout and scroll before mutating caret classes or HUD counters.
             this.scrollSync.scrollToLogicalLine(latest.firstVisibleLine, latest.totalLines);
-
-            // 2. Apply DOM mutations (caret class & HUD counters) after layout reads
             this.scrollSync.highlightCaretLine(latest.caretLine);
 
             const nextLines = String(latest.totalLines);
@@ -453,11 +393,9 @@ class PreviewApplication {
         this.truncationAlert.classList.toggle('visible', Boolean(payload.isTruncated));
 
         this.scrollSync.invalidateLineMap();
-        // Perform layout reads and scroll BEFORE mutating caret classes or HUD text
         this.scrollSync.scrollToLogicalLine(payload.firstVisibleLine, payload.totalLines);
         this.scrollSync.highlightCaretLine(payload.caretLine);
 
-        // Update HUD telemetry
         const fileName = extractFileName(payload.filePath);
         this.hudFile.textContent = fileName;
         this.hudFile.title = payload.filePath || getUiStrings().untitled;
@@ -466,7 +404,6 @@ class PreviewApplication {
         this.hudRenderMs.textContent = `${elapsedMs.toFixed(1)} ms`;
         this.updateCacheTelemetry();
 
-        // Hydrate any uncached Mermaid diagrams asynchronously without blocking the UI thread
         void hydratePendingMermaidDiagrams(this.previewContent, () => {
             this.scrollSync.refreshGeometry(true);
             this.updateCacheTelemetry();
@@ -475,16 +412,13 @@ class PreviewApplication {
 
     private updateCacheTelemetry(): void {
         const katexStats = getKatexCacheStats();
-        const katexHitPct = Math.round(katexStats.hitRate);
-        this.hudKatexCache.textContent = `${katexHitPct}% (${katexStats.size})`;
+        this.hudKatexCache.textContent = `${Math.round(katexStats.hitRate)}% (${katexStats.size})`;
 
         const mermaidStats = getMermaidCacheStats();
-        const mermaidHitPct = Math.round(mermaidStats.hitRate);
-        this.hudMermaidCache.textContent = `${mermaidHitPct}% (${mermaidStats.size})`;
+        this.hudMermaidCache.textContent = `${Math.round(mermaidStats.hitRate)}% (${mermaidStats.size})`;
     }
 }
 
-// Bootstrap the application when the DOM is ready
 if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => {
         new PreviewApplication();

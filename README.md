@@ -79,7 +79,7 @@ For years, Markdown rendering in Notepad++ has relied either on antiquated `Syst
 
 ### ⚡ Zero-LOH Scintilla Buffer Streaming (`SCI_GETCHARACTERPOINTER`)
 - **Direct Gap Buffer Access:** Rather than allocating temporary `byte[]` arrays via `SCI_GETTEXT`—which in .NET Framework causes buffers $\ge 85{,}000$ bytes to land on the **Large Object Heap (LOH)** and trigger costly Gen 2 garbage collections—`ScintillaGateway` retrieves a direct pointer via `SCI_GETCHARACTERPOINTER` (`2520`).
-- **Zero-Copy UTF-8 Decoding:** Direct pointer decoding into managed `System.String` using `new string((sbyte*)ptr, 0, length, Encoding.UTF8)` eliminates intermediate allocations and eliminates typing latency on files exceeding 100,000 lines.
+- **Zero-Copy UTF-8 Decoding & 5 MB Safety Cap:** Direct pointer decoding via `Encoding.UTF8.GetString(nativeBytes, bytesToDecode)` caps raw buffers at 5 MB on a valid UTF-8 code-point boundary before allocating any managed string, eliminating typing latency on huge files.
 - **Adaptive Debounce Controller:** Dispatches document updates with self-tuning thresholds:
   - Small files ($< 1{,}000$ lines): **40 ms** (instant feedback).
   - Medium files ($1{,}000 - 5{,}000$ lines): **120 ms**.
@@ -110,7 +110,8 @@ For years, Markdown rendering in Notepad++ has relied either on antiquated `Syst
 - **Dedicated Virtual Host Mapping:**
   - `https://npp-markdown.local/`: Maps to the plugin's local read-only `assets/` directory (bundled scripts, styles, and 20 offline `.woff2` KaTeX fonts).
   - `https://npp-workspace.local/`: Dynamically scoped to the directory of the active Markdown file, allowing relative image paths (`![Architecture](./docs/images/arch.png)`) to resolve securely.
-- **External Link Containment:** Intercepts `NavigationStarting` and `NewWindowRequested`, redirecting external links (`http://`, `https://`, `mailto:`) to the default OS browser while enforcing a strict Content Security Policy.
+- **XSS Sanitization & Strict CSP:** Raw HTML inside Markdown is sanitized with **DOMPurify** (preserving GFM task checkboxes, KaTeX MathML, and Mermaid SVG labels while stripping `<script>`, `<iframe>`, `<meta>`, and inline `on*` handlers), paired with a strict Content Security Policy without `'unsafe-inline'` scripts.
+- **External Link Containment:** Intercepts `NavigationStarting` and `NewWindowRequested`, validating every URI against a strict C# scheme allowlist (`http://`, `https://`, `mailto:`) before launching the default OS browser.
 
 ### 🎨 Deep Scintilla & Notepad++ Theme Synchronization
 - **Native Color Extraction:** Queries Scintilla and Notepad++ colors dynamically via Win32 `COLORREF` APIs (`NPPM_GETEDITORDEFAULTBACKGROUNDCOLOR`, `NPPM_GETEDITORDEFAULTFOREGROUNDCOLOR`).
@@ -230,29 +231,29 @@ User preferences are persisted automatically across sessions in:
 ### Developer Prerequisites (Only for compiling from source)
 - **Windows 10 / 11** with [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/).
 - **Node.js 20+** and `npm` *(only required to build the offline frontend assets)*.
-- **JetBrains Rider**, **Visual Studio 2022**, or **MSBuild** with **.NET Framework 4.8 / 4.8.1 Developer Pack** *(only required to compile the C# host DLL)*.
-- **NuGet CLI** (`nuget.exe` in system PATH).
+- **JetBrains Rider**, **Visual Studio 2022**, or **MSBuild** *(targets `.NET Framework 4.8` using NuGet reference assemblies—no global `nuget.exe` required)*.
 
-### 1. Build & Test the Frontend Engine (`TypeScript + Vite`)
+### 1. Lint, Test & Build the Frontend Engine (`TypeScript + Vite`)
 ```powershell
 cd frontend
 npm ci
-npm test          # Runs Vitest unit tests (hashAndCache, markdownPipeline, reconcilerAndScroll)
+npm run lint      # Runs ESLint across src/ and tests/
+npm test          # Runs Vitest unit tests (security, export, mermaid, pipeline, scroll)
 npm run build     # Compiles offline bundle and assets into ../NppOmniMark/assets/
 cd ..
 ```
 
-### 2. Build & Test the C# Host (`MSBuild`)
+### 2. Build & Test the C# Host (`MSBuild + xUnit`)
 ```powershell
-# Restore NuGet packages (WebView2 SDK, UnmanagedExports)
-nuget restore NppOmniMark.sln
+# Restore NuGet packages (WebView2 SDK, UnmanagedExports, xUnit, .NET 4.8 ref assemblies)
+msbuild NppOmniMark.sln /t:Restore /v:minimal
 
 # Build Release targets for both x64 and x86
 msbuild NppOmniMark.sln /t:Rebuild /p:Configuration=Release /p:Platform=x64 /v:minimal
 msbuild NppOmniMark.sln /t:Rebuild /p:Configuration=Release /p:Platform=x86 /v:minimal
 
-# Run the automated host unit tests
-.\NppOmniMark.Tests\bin\Release-x64\NppOmniMark.Tests.exe
+# Run the xUnit host test suite (x64)
+& "$env:USERPROFILE\.nuget\packages\xunit.runner.console\2.9.2\tools\net472\xunit.console.exe" .\NppOmniMark.Tests\bin\Release-x64\NppOmniMark.Tests.dll -noshadow
 ```
 
 ### 3. All-in-One Local Build & Deployment Script (`deploy-local.ps1`)
@@ -279,19 +280,21 @@ Continuous integration is enforced via **GitHub Actions** ([`.github/workflows/c
 Run the automated verification suite locally:
 
 ```powershell
-# 1. Frontend Test Suite (Vitest)
+# 1. Frontend Lint & Test Suite (ESLint + Vitest)
+npm.cmd run lint --prefix frontend
 npm.cmd test --prefix frontend
 
-# 2. Host Unit Tests (C# - x64)
-.\NppOmniMark.Tests\bin\Release-x64\NppOmniMark.Tests.exe
+# 2. Host Unit Tests (C# xUnit - x64)
+& "$env:USERPROFILE\.nuget\packages\xunit.runner.console\2.9.2\tools\net472\xunit.console.exe" .\NppOmniMark.Tests\bin\Release-x64\NppOmniMark.Tests.dll -noshadow
 ```
 
 The test suite covers:
-- **`FastJsonSerializerTests`**: Ensures zero-allocation JSON serialization of document state, settings, and IPC messages.
+- **`ExternalLinkValidatorTests` & `Utf8TruncationTests`**: Verifies strict URI scheme allowlisting (`http`/`https`/`mailto`) and multi-byte safe UTF-8 truncation.
+- **`FastJsonSerializerTests`**: Ensures reflection-free JSON serialization/parsing of IPC messages, settings, and embedded locale dictionaries.
 - **`AdaptiveDebouncerTests`**: Verifies dynamic latency throttling across varying line-count distributions.
-- **`PreviewCoordinatorTests`**: Validates the 0.0% CPU gate, visibility toggles, and scroll exclusion timers.
-- **`RgbColorAndThemeTests`**: Tests Win32 `COLORREF` bitwise parsing, theme contrast calculations, and 12-language localization resolution.
-- **Frontend Vitest Suite**: Verifies `cyrb53` hashing collisions, LRU cache eviction policies, `markdown-it` parsing pipeline, `morphdom` subtree preservation, and multi-language UI rendering.
+- **`PreviewCoordinatorTests`**: Validates the 0.0% CPU gate, bidirectional scroll sync toggle, buffer activation, truncation propagation, and scroll exclusion timers.
+- **`PluginSettingsTests`, `LocalizationTests` & `RgbColorAndThemeTests`**: Tests Win32 `COLORREF` parsing, atomic settings persistence, invalid enum rejection, and completeness across all 12 embedded locales.
+- **Frontend Vitest Suite**: Verifies DOMPurify XSS sanitization, lazy-loaded Mermaid rendering, standalone HTML export, `ThemeManager`, `cyrb53` hashing, LRU cache eviction, `markdown-it` pipeline, and `morphdom` reconciliation.
 
 ---
 

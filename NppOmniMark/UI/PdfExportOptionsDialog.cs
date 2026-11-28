@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
 using NppOmniMark.Core.Configuration;
@@ -6,13 +7,12 @@ using NppOmniMark.Core.Configuration;
 namespace NppOmniMark.UI
 {
     /// <summary>
-    /// Modal dialog allowing the user to configure PDF page format (A4, Letter, Legal, A3, A5),
-    /// page orientation, margin presets or custom millimeter margins, and background rendering
-    /// options prior to exporting the Markdown preview to PDF.
+    /// Modal dialog allowing the user to configure PDF page format, margins, and appearance options.
     /// </summary>
     public sealed class PdfExportOptionsDialog : Form
     {
         private readonly PluginSettings _settings;
+        private readonly List<Font> _ownedFonts = new List<Font>();
         private readonly ComboBox _pageSizeCombo;
         private readonly ComboBox _orientationCombo;
         private readonly ComboBox _marginPresetCombo;
@@ -46,7 +46,7 @@ namespace NppOmniMark.UI
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.CenterParent;
             AutoScaleMode = AutoScaleMode.Font;
-            Font = new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point);
+            Font = TrackFont(new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point));
             ClientSize = new Size(440, 440);
 
             var rootLayout = new TableLayoutPanel
@@ -410,6 +410,26 @@ namespace NppOmniMark.UI
             ApplySelectionsToSettings();
             DialogResult = DialogResult.OK;
             Close();
+        }
+
+        private Font TrackFont(Font font)
+        {
+            _ownedFonts.Add(font);
+            return font;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                for (int i = 0; i < _ownedFonts.Count; i++)
+                {
+                    _ownedFonts[i].Dispose();
+                }
+                _ownedFonts.Clear();
+            }
+
+            base.Dispose(disposing);
         }
     }
 }

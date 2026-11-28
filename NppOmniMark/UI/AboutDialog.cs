@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Reflection;
@@ -8,11 +9,12 @@ using NppOmniMark.Core.Configuration;
 namespace NppOmniMark.UI
 {
     /// <summary>
-    /// Modal "About" dialog displaying version, architecture, repository link, and feature summary for NppOmniMark.
+    /// Modal "About" dialog displaying version, architecture, repository link, and feature summary.
     /// </summary>
     public sealed class AboutDialog : Form
     {
         private const string RepositoryUrl = "https://github.com/Sacha1083/NppOmniMark";
+        private readonly List<Font> _ownedFonts = new List<Font>();
 
         /// <summary>
         /// Initializes a new instance of <see cref="AboutDialog"/>.
@@ -29,7 +31,7 @@ namespace NppOmniMark.UI
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.CenterParent;
             AutoScaleMode = AutoScaleMode.Font;
-            Font = new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point);
+            Font = TrackFont(new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point));
             ClientSize = new Size(460, 285);
 
             var rootLayout = new TableLayoutPanel
@@ -52,7 +54,7 @@ namespace NppOmniMark.UI
             var titleLabel = new Label
             {
                 Text = "NppOmniMark v" + version + " (" + arch + ")",
-                Font = new Font("Segoe UI", 13F, FontStyle.Bold, GraphicsUnit.Point),
+                Font = TrackFont(new Font("Segoe UI", 13F, FontStyle.Bold, GraphicsUnit.Point)),
                 AutoSize = true,
                 Margin = new Padding(0, 0, 0, 4)
             };
@@ -60,7 +62,7 @@ namespace NppOmniMark.UI
             var subtitleLabel = new Label
             {
                 Text = strings.AboutSubtitle,
-                Font = new Font("Segoe UI", 9.5F, FontStyle.Bold, GraphicsUnit.Point),
+                Font = TrackFont(new Font("Segoe UI", 9.5F, FontStyle.Bold, GraphicsUnit.Point)),
                 ForeColor = Color.FromArgb(9, 105, 218),
                 AutoSize = true,
                 Margin = new Padding(0, 0, 0, 10)
@@ -86,7 +88,7 @@ namespace NppOmniMark.UI
             var githubPrefix = new Label
             {
                 Text = "GitHub: ",
-                Font = new Font("Segoe UI", 9F, FontStyle.Bold, GraphicsUnit.Point),
+                Font = TrackFont(new Font("Segoe UI", 9F, FontStyle.Bold, GraphicsUnit.Point)),
                 AutoSize = true,
                 Margin = new Padding(0, 1, 0, 0)
             };
@@ -94,7 +96,7 @@ namespace NppOmniMark.UI
             var githubLink = new LinkLabel
             {
                 Text = RepositoryUrl,
-                Font = new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point),
+                Font = TrackFont(new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point)),
                 AutoSize = true,
                 Margin = new Padding(0, 1, 0, 0),
                 LinkColor = Color.FromArgb(9, 105, 218)
@@ -138,6 +140,26 @@ namespace NppOmniMark.UI
 
             AcceptButton = closeBtn;
             CancelButton = closeBtn;
+        }
+
+        private Font TrackFont(Font font)
+        {
+            _ownedFonts.Add(font);
+            return font;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                for (int i = 0; i < _ownedFonts.Count; i++)
+                {
+                    _ownedFonts[i].Dispose();
+                }
+                _ownedFonts.Clear();
+            }
+
+            base.Dispose(disposing);
         }
     }
 }

@@ -1,36 +1,58 @@
-import mermaid from 'mermaid';
+import type MermaidApi from 'mermaid';
+import { getUiStrings } from '../i18n/strings';
 import { cyrb53 } from '../utils/hash';
+import { escapeHtml } from '../utils/html';
 import { LruCache, type CacheStats } from '../utils/lruCache';
 
 export type MermaidThemeName = 'dark' | 'default';
+export type MermaidRuntime = Pick<typeof MermaidApi, 'initialize' | 'render'>;
+export type MermaidLoader = () => Promise<MermaidRuntime>;
 
-/**
- * LRU cache storing rendered Mermaid SVG strings (capacity: 150 diagrams).
- */
 const mermaidSvgCache = new LruCache<string, string>(150);
 
 let currentMermaidTheme: MermaidThemeName = 'dark';
-let isMermaidConfigured = false;
+let isThemeConfigured = false;
+let initializedRuntimeTheme: MermaidThemeName | null = null;
+let mermaidRuntimePromise: Promise<MermaidRuntime> | null = null;
 let hydrationGeneration = 0;
 let renderIdCounter = 0;
 
+const defaultMermaidLoader: MermaidLoader = async () => {
+  const mod = await import('mermaid');
+  return mod.default;
+};
+
+let activeLoader: MermaidLoader = defaultMermaidLoader;
+
 /**
- * Initializes or reconfigures the Mermaid runtime with strict security and suppressed global error popups.
+ * Overrides the lazy Mermaid loader in unit tests.
  */
-export function configureMermaid(isDark: boolean): boolean {
-  const targetTheme: MermaidThemeName = isDark ? 'dark' : 'default';
-  const themeChanged = isMermaidConfigured && currentMermaidTheme !== targetTheme;
+export function setMermaidLoaderForTests(loader: MermaidLoader | null): void {
+  activeLoader = loader ?? defaultMermaidLoader;
+  mermaidRuntimePromise = null;
+  initializedRuntimeTheme = null;
+}
 
-  if (!isMermaidConfigured || themeChanged) {
-    currentMermaidTheme = targetTheme;
-    isMermaidConfigured = true;
+/**
+ * Clears the Mermaid SVG cache and resets test/runtime state.
+ */
+export function resetMermaidState(resetTelemetry = true): void {
+  mermaidSvgCache.clear(resetTelemetry);
+  currentMermaidTheme = 'dark';
+  isThemeConfigured = false;
+  initializedRuntimeTheme = null;
+  mermaidRuntimePromise = null;
+  hydrationGeneration++;
+}
 
-    if (themeChanged) {
-      // Invalidate cached SVGs because they have theme colors baked into their inline styles
-      mermaidSvgCache.clear(false);
-    }
+async function getInitializedMermaid(): Promise<MermaidRuntime> {
+  if (!mermaidRuntimePromise) {
+    mermaidRuntimePromise = activeLoader();
+  }
 
-    mermaid.initialize({
+  const runtime = await mermaidRuntimePromise;
+  if (initializedRuntimeTheme !== currentMermaidTheme) {
+    runtime.initialize({
       startOnLoad: false,
       theme: currentMermaidTheme,
       securityLevel: 'strict',
@@ -38,45 +60,45 @@ export function configureMermaid(isDark: boolean): boolean {
       fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
       flowchart: { htmlLabels: true, curve: 'basis' }
     });
+    initializedRuntimeTheme = currentMermaidTheme;
+  }
+
+  return runtime;
+}
+
+/**
+ * Records the desired Mermaid theme polarity without eagerly loading the Mermaid bundle.
+ * Returns true if the polarity changed and cached SVGs were invalidated.
+ */
+export function configureMermaid(isDark: boolean): boolean {
+  const targetTheme: MermaidThemeName = isDark ? 'dark' : 'default';
+  const themeChanged = isThemeConfigured && currentMermaidTheme !== targetTheme;
+
+  if (!isThemeConfigured || themeChanged) {
+    currentMermaidTheme = targetTheme;
+    isThemeConfigured = true;
+
+    if (themeChanged) {
+      mermaidSvgCache.clear(false);
+    }
   }
 
   return themeChanged;
 }
 
-/**
- * Returns the active Mermaid theme identifier ('dark' or 'default').
- */
 export function getCurrentMermaidTheme(): MermaidThemeName {
   return currentMermaidTheme;
 }
 
-/**
- * Returns Mermaid SVG cache telemetry for the diagnostic HUD.
- */
 export function getMermaidCacheStats(): CacheStats {
   return mermaidSvgCache.getStats();
 }
 
-function escapeHtml(raw: string): string {
-  return raw
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
-/**
- * Synchronous fence renderer invoked during `md.render()`.
- * - Fast path (cache hit): returns the complete `<svg>` immediately with `data-render-hash`
- *   so `morphdom` skips touching the diagram completely (zero flicker when typing elsewhere).
- * - Slow path (cache miss): emits a `.mermaid-pending` placeholder containing the raw diagram
- *   source to be hydrated asynchronously after DOM reconciliation.
- */
 export function renderMermaidFence(
   code: string,
   lineMap?: [number, number] | null
 ): string {
-  if (!isMermaidConfigured) {
+  if (!isThemeConfigured) {
     configureMermaid(true);
   }
 
@@ -105,9 +127,6 @@ export function renderMermaidFence(
   );
 }
 
-/**
- * Removes any stray temporary DOM nodes Mermaid might leave behind in the document body.
- */
 function cleanupStrayMermaidNode(tempId: string): void {
   const stray = document.getElementById(tempId) || document.getElementById(`d${tempId}`);
   if (stray && stray.parentNode) {
@@ -116,13 +135,7 @@ function cleanupStrayMermaidNode(tempId: string): void {
 }
 
 /**
- * Asynchronously hydrates all `.mermaid-pending` containers in the DOM after `morphdom` completes.
- * Preserves previous valid SVGs in semi-transparent state if the user is mid-typing a syntax error,
- * preventing jarring vertical layout shifts.
- *
- * @param rootContainer Root preview element (`#preview-content`).
- * @param onDiagramHydrated Callback invoked when at least one diagram finishes rendering so the
- *                          scroll sync spatial index can be updated.
+ * Lazily loads Mermaid on demand and hydrates all `.mermaid-pending` containers.
  */
 export async function hydratePendingMermaidDiagrams(
   rootContainer: HTMLElement,
@@ -138,9 +151,9 @@ export async function hydratePendingMermaidDiagrams(
 
   const currentGen = ++hydrationGeneration;
   let anyRendered = false;
+  let mermaid: MermaidRuntime | null = null;
 
   for (const container of pendingNodes) {
-    // Abort if a newer render pass has superseded this hydration pass or node was detached
     if (currentGen !== hydrationGeneration || !container.isConnected) {
       return;
     }
@@ -154,12 +167,26 @@ export async function hydratePendingMermaidDiagrams(
       continue;
     }
 
-    // Check if an identical diagram earlier in the same document already populated the cache
     const cached = mermaidSvgCache.peek(hash);
     if (cached !== undefined) {
       applyValidSvgToContainer(container, hash, code, cached);
       anyRendered = true;
       continue;
+    }
+
+    if (mermaid === null) {
+      try {
+        mermaid = await getInitializedMermaid();
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        applySyntaxErrorToContainer(container, hash, code, msg);
+        anyRendered = true;
+        continue;
+      }
+
+      if (currentGen !== hydrationGeneration || !container.isConnected) {
+        return;
+      }
     }
 
     const uniqueId = `npp-mermaid-${++renderIdCounter}-${Date.now()}`;
@@ -182,7 +209,7 @@ export async function hydratePendingMermaidDiagrams(
       }
 
       const rawErrorMsg = err instanceof Error ? err.message : String(err);
-      const compactError = rawErrorMsg.split('\n').slice(0, 3).join(' ').trim() || 'Mermaid syntax error';
+      const compactError = rawErrorMsg.split('\n').slice(0, 3).join(' ').trim() || getUiStrings().mermaidSyntaxError;
       applySyntaxErrorToContainer(container, hash, code, compactError);
       anyRendered = true;
     }
@@ -193,10 +220,6 @@ export async function hydratePendingMermaidDiagrams(
   }
 }
 
-/**
- * Injects a valid rendered SVG into a Mermaid container and marks its `data-render-hash`
- * so subsequent edits elsewhere in the document skip it in O(1).
- */
 function applyValidSvgToContainer(
   container: HTMLElement,
   hash: string,
@@ -213,11 +236,6 @@ function applyValidSvgToContainer(
     `<pre class="mermaid-source" hidden>${escapeHtml(code)}</pre>`;
 }
 
-/**
- * Displays a compact, non-intrusive syntax warning inside the diagram block when the user is
- * mid-typing an incomplete Mermaid diagram. If a previous valid SVG was preserved by the
- * reconciler, keeps it visible in semi-transparency to prevent vertical layout collapse.
- */
 function applySyntaxErrorToContainer(
   container: HTMLElement,
   hash: string,
@@ -228,13 +246,14 @@ function applySyntaxErrorToContainer(
   container.classList.add('mermaid-has-error');
   container.setAttribute('data-render-hash', `${hash}:err`);
 
+  const t = getUiStrings();
   const existingSvgHost = container.querySelector<HTMLElement>('.mermaid-svg-host');
   const preservedSvgHtml = existingSvgHost ? existingSvgHost.innerHTML : '';
 
   if (preservedSvgHtml) {
     container.innerHTML =
       `<div class="mermaid-error-banner" title="${escapeHtml(errorMessage)}">` +
-      `<span class="mermaid-error-badge">Mermaid Syntax Incomplete</span>` +
+      `<span class="mermaid-error-badge">${escapeHtml(t.mermaidSyntaxIncomplete)}</span>` +
       `<span class="mermaid-error-detail">${escapeHtml(errorMessage)}</span>` +
       `</div>` +
       `<div class="mermaid-svg-host mermaid-stale-svg">${preservedSvgHtml}</div>` +
@@ -242,7 +261,7 @@ function applySyntaxErrorToContainer(
   } else {
     container.innerHTML =
       `<div class="mermaid-error-banner">` +
-      `<span class="mermaid-error-badge">Mermaid Syntax Error</span>` +
+      `<span class="mermaid-error-badge">${escapeHtml(t.mermaidSyntaxError)}</span>` +
       `<span class="mermaid-error-detail">${escapeHtml(errorMessage)}</span>` +
       `</div>` +
       `<pre class="mermaid-source mermaid-source-fallback">${escapeHtml(code)}</pre>`;

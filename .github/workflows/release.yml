@@ -17,6 +17,21 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Stamp assembly version from Git tag
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tag = $env:GITHUB_REF_NAME
+          if ($tag -match '^v(\d+\.\d+\.\d+)') {
+              $ver = "$($Matches[1]).0"
+              $asmInfo = Join-Path $env:GITHUB_WORKSPACE "NppOmniMark\Properties\AssemblyInfo.cs"
+              $content = Get-Content -Raw -LiteralPath $asmInfo
+              $content = $content -replace 'AssemblyVersion\("[^"]+"\)', "AssemblyVersion(`"$ver`")"
+              $content = $content -replace 'AssemblyFileVersion\("[^"]+"\)', "AssemblyFileVersion(`"$ver`")"
+              Set-Content -LiteralPath $asmInfo -Value $content -Encoding UTF8 -NoNewline
+              Write-Host "Stamped AssemblyInfo.cs with version $ver"
+          }
+
       - name: Setup Node.js 20
         uses: actions/setup-node@v4
         with:
@@ -24,10 +39,11 @@ jobs:
           cache: 'npm'
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Install frontend dependencies & run Vitest suite
+      - name: Install frontend dependencies, lint & run Vitest suite
         working-directory: frontend
         run: |
           npm ci
+          npm run lint
           npm test
 
       - name: Build production offline frontend bundle
@@ -37,21 +53,22 @@ jobs:
       - name: Setup MSBuild
         uses: microsoft/setup-msbuild@v2
 
-      - name: Setup NuGet
-        uses: NuGet/setup-nuget@v2
-
       - name: Restore NuGet packages
-        run: nuget restore NppOmniMark.sln
+        run: msbuild NppOmniMark.sln /t:Restore /v:minimal
 
-      - name: Build & Test Release x64
+      - name: Build & Test Release x64 and x86
+        shell: pwsh
         run: |
-          msbuild NppOmniMark.sln /t:Rebuild /p:Configuration=Release /p:Platform=x64 /v:minimal
-          .\NppOmniMark.Tests\bin\Release-x64\NppOmniMark.Tests.exe
+          $ErrorActionPreference = "Stop"
+          foreach ($arch in @("x64", "x86")) {
+              msbuild NppOmniMark.sln /t:Rebuild "/p:Configuration=Release" "/p:Platform=$arch" /v:minimal
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Build & Test Release x86
-        run: |
-          msbuild NppOmniMark.sln /t:Rebuild /p:Configuration=Release /p:Platform=x86 /v:minimal
-          .\NppOmniMark.Tests\bin\Release-x86\NppOmniMark.Tests.exe
+              $runnerName = if ($arch -eq "x86") { "xunit.console.x86.exe" } else { "xunit.console.exe" }
+              $runner = Join-Path $env:USERPROFILE ".nuget\packages\xunit.runner.console\2.9.2\tools\net472\$runnerName"
+              & $runner ".\NppOmniMark.Tests\bin\Release-$arch\NppOmniMark.Tests.dll" -noshadow
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
 
       - name: Assemble Notepad++ Plugins Admin ZIP packages & SHA-256 Checksums
         shell: pwsh
@@ -66,19 +83,16 @@ jobs:
               $stageDir = Join-Path $distDir "stage-$arch"
               New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
 
-              # Copy managed plugin and WebView2 assemblies required at root of <NPP>\plugins\NppOmniMark\
               Copy-Item (Join-Path $binDir "NppOmniMark.dll") -Destination $stageDir
               Copy-Item (Join-Path $binDir "Microsoft.Web.WebView2.Core.dll") -Destination $stageDir
               Copy-Item (Join-Path $binDir "Microsoft.Web.WebView2.WinForms.dll") -Destination $stageDir
 
-              # Copy architecture-specific native WebView2Loader.dll both to plugin root and runtimes subfolder
               $nativeLoader = Join-Path $binDir "runtimes\win-$arch\native\WebView2Loader.dll"
               Copy-Item $nativeLoader -Destination (Join-Path $stageDir "WebView2Loader.dll")
               $stageNativeDir = Join-Path $stageDir "runtimes\win-$arch\native"
               New-Item -ItemType Directory -Force -Path $stageNativeDir | Out-Null
               Copy-Item $nativeLoader -Destination $stageNativeDir
 
-              # Copy offline-first frontend assets (HTML, JS/CSS bundles, and KaTeX .woff2 fonts)
               Copy-Item (Join-Path $binDir "assets") -Destination (Join-Path $stageDir "assets") -Recurse
 
               $zipName = "NppOmniMark-$tag-$arch.zip"

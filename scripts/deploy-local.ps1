@@ -1,13 +1,6 @@
 <#
 .SYNOPSIS
     Stages and deploys the compiled NppOmniMark plugin and its offline WebView2 assets to a local Notepad++ installation.
-
-.DESCRIPTION
-    1. Inspects the PE header of notepad++.exe to determine the target architecture (x64 or x86).
-    2. Optionally rebuilds the Vite frontend bundle and the C# solution (Release configuration by default).
-    3. Stages the exact Notepad++ plugin folder layout inside dist\NppOmniMark at the repository root.
-    4. Unless -StageOnly is specified, closes any running Notepad++ instance, copies dist\NppOmniMark into
-       C:\Program Files\Notepad++\plugins\NppOmniMark (auto-elevating via UAC if needed), and launches Notepad++.
 #>
 [CmdletBinding()]
 param(
@@ -60,8 +53,21 @@ function Get-PeArchitecture {
 }
 
 function Find-MSBuildExecutable {
+    $cmd = Get-Command msbuild.exe -ErrorAction SilentlyContinue
+    if ($null -ne $cmd) {
+        return $cmd.Source
+    }
+
+    $vswhere = Join-Path "${env:ProgramFiles(x86)}" "Microsoft Visual Studio\Installer\vswhere.exe"
+    if (Test-Path -LiteralPath $vswhere) {
+        $vsMsbuild = & $vswhere -latest -requires Microsoft.Component.MSBuild -find "MSBuild\**\Bin\MSBuild.exe" | Select-Object -First 1
+        if (-not [string]::IsNullOrWhiteSpace($vsMsbuild) -and (Test-Path -LiteralPath $vsMsbuild)) {
+            return $vsMsbuild
+        }
+    }
+
     $candidates = @(
-        "C:\Users\carlo\AppData\Local\Programs\Rider\tools\MSBuild\Current\Bin\MSBuild.exe",
+        (Join-Path $env:LOCALAPPDATA "Programs\Rider\tools\MSBuild\Current\Bin\MSBuild.exe"),
         "${env:ProgramFiles}\Microsoft Visual Studio\2022\Enterprise\MSBuild\Current\Bin\MSBuild.exe",
         "${env:ProgramFiles}\Microsoft Visual Studio\2022\Professional\MSBuild\Current\Bin\MSBuild.exe",
         "${env:ProgramFiles}\Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\MSBuild.exe",
@@ -69,14 +75,9 @@ function Find-MSBuildExecutable {
     )
 
     foreach ($candidate in $candidates) {
-        if (Test-Path -LiteralPath $candidate) {
+        if (-not [string]::IsNullOrWhiteSpace($candidate) -and (Test-Path -LiteralPath $candidate)) {
             return $candidate
         }
-    }
-
-    $cmd = Get-Command msbuild.exe -ErrorAction SilentlyContinue
-    if ($null -ne $cmd) {
-        return $cmd.Source
     }
 
     throw "Unable to locate MSBuild.exe on this machine."
@@ -101,7 +102,14 @@ if (-not $SkipBuild) {
 
     $msbuildExe = Find-MSBuildExecutable
     $slnPath = Join-Path $RepoRoot "NppOmniMark.sln"
-    Write-Host "[NppOmniMark] Building C# solution ($Configuration|$arch) via $msbuildExe..." -ForegroundColor Cyan
+
+    Write-Host "[NppOmniMark] Restoring NuGet packages via $msbuildExe..." -ForegroundColor Cyan
+    & $msbuildExe $slnPath /t:Restore /v:minimal
+    if ($LASTEXITCODE -ne 0) {
+        throw "MSBuild restore failed with exit code $LASTEXITCODE."
+    }
+
+    Write-Host "[NppOmniMark] Building C# solution ($Configuration|$arch)..." -ForegroundColor Cyan
     & $msbuildExe $slnPath /t:Build "/p:Configuration=$Configuration" "/p:Platform=$arch" /v:minimal
     if ($LASTEXITCODE -ne 0) {
         throw "MSBuild failed with exit code $LASTEXITCODE."
@@ -113,7 +121,6 @@ if (-not (Test-Path -LiteralPath (Join-Path $sourceBinDir "NppOmniMark.dll"))) {
     throw "Compiled plugin DLL not found at: $sourceBinDir\NppOmniMark.dll"
 }
 
-# 1. Stage ready-to-copy plugin directory in dist\NppOmniMark
 $stagePluginDir = Join-Path $RepoRoot "dist\NppOmniMark"
 if (Test-Path -LiteralPath $stagePluginDir) {
     Remove-Item -LiteralPath $stagePluginDir -Recurse -Force
@@ -139,7 +146,6 @@ if ($StageOnly) {
     return
 }
 
-# 2. Close any running Notepad++ process cleanly so DLL files are not locked
 $runningProcesses = Get-Process -Name "notepad++" -ErrorAction SilentlyContinue
 if ($null -ne $runningProcesses) {
     Write-Host "[NppOmniMark] Closing running Notepad++ instance(s)..." -ForegroundColor Yellow
@@ -154,7 +160,6 @@ if ($null -ne $runningProcesses) {
     }
 }
 
-# 3. Copy to C:\Program Files\Notepad++\plugins\NppOmniMark
 $targetPluginDir = Join-Path $NotepadPlusPlusDir "plugins\NppOmniMark"
 try {
     Write-Host "[NppOmniMark] Copying staged files to $targetPluginDir..." -ForegroundColor Cyan
