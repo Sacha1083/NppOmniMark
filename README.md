@@ -346,5 +346,5 @@ Licensed under the **Apache License 2.0** - see the [`LICENSE`](./LICENSE) file 
 
 ## 👤 Author
 
-Created with ❤️ by **Carlos ([@Sacha1083](https://github.com/Sacha1083))** from Crevillente, Alicante.
+Created with ❤️ by **Carlos ([@Sacha1083](https://github.com/Sacha1083))** from Alicante, Spain.
 Repository: [https://github.com/Sacha1083/NppOmniMark](https://github.com/Sacha1083/NppOmniMark)

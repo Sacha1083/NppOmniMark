@@ -499,3 +499,15 @@ EBWebView/
 Thumbs.db
 
 # End of https://www.toptal.com/developers/gitignore/api/rider,csharp
+
+# Secrets, environment files & signing keys
+.env
+.env.*
+*.snk
+*.pem
+*.key
+*.p12
+
+# IDE & OS
+.idea/
+Desktop.ini
