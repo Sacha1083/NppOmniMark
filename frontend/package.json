@@ -12,7 +12,7 @@
     "build": "tsc --noEmit && vite build"
   },
   "dependencies": {
-    "dompurify": "^3.2.4",
+    "dompurify": "^3.5.1",
     "highlight.js": "^11.10.0",
     "katex": "^0.16.11",
     "markdown-it": "^14.1.0",
