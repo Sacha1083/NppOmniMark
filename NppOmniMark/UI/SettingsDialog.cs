@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
 using NppOmniMark.Core.Configuration;
@@ -9,11 +8,14 @@ namespace NppOmniMark.UI
     /// <summary>
     /// Modal dialog allowing the user to configure NppOmniMark language, behavior, and GPU preferences.
     /// </summary>
-    public sealed class SettingsDialog : Form
+    public sealed class SettingsDialog : DpiAwareModalDialog
     {
+        private const int BaseLogicalWidth = 490;
+        private const int BaseLogicalHeight = 415;
+        private const int BaseHintWrapWidth = 418;
+
         private readonly PluginSettings _settings;
         private readonly Action _onOpenDevTools;
-        private readonly List<Font> _ownedFonts = new List<Font>();
 
         private readonly GroupBox _languageGroup;
         private readonly Label _languageLabel;
@@ -49,14 +51,7 @@ namespace NppOmniMark.UI
             _settings = settings ?? throw new ArgumentNullException(nameof(settings));
             _onOpenDevTools = onOpenDevTools;
 
-            FormBorderStyle = FormBorderStyle.FixedDialog;
-            MaximizeBox = false;
-            MinimizeBox = false;
-            ShowInTaskbar = false;
-            StartPosition = FormStartPosition.CenterParent;
-            AutoScaleMode = AutoScaleMode.Font;
-            Font = TrackFont(new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point));
-            ClientSize = new Size(460, 415);
+            SuspendLayout();
 
             var rootLayout = new TableLayoutPanel
             {
@@ -66,35 +61,32 @@ namespace NppOmniMark.UI
                 RowCount = 4,
                 AutoSize = false
             };
+            rootLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             rootLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             rootLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             rootLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             rootLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
             // 1. Interface Language Group
-            _languageGroup = new GroupBox
-            {
-                Dock = DockStyle.Top,
-                AutoSize = true,
-                Padding = new Padding(12, 8, 12, 10),
-                Margin = new Padding(0, 0, 0, 10)
-            };
+            _languageGroup = CreateAutoSizeGroupBox(new Padding(12, 8, 12, 10), new Padding(0, 0, 0, 10));
 
             var languageGrid = new TableLayoutPanel
             {
-                Dock = DockStyle.Top,
+                Dock = DockStyle.Fill,
                 AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 ColumnCount = 2,
                 RowCount = 1
             };
-            languageGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 110F));
+            languageGrid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             languageGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            languageGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
             _languageLabel = new Label
             {
                 AutoSize = true,
                 Anchor = AnchorStyles.Left,
-                Margin = new Padding(0, 4, 6, 4)
+                Margin = new Padding(0, 4, 10, 4)
             };
             _languageCombo = new ComboBox
             {
@@ -110,21 +102,9 @@ namespace NppOmniMark.UI
             rootLayout.Controls.Add(_languageGroup, 0, 0);
 
             // 2. Behavior & Display Group
-            _behaviorGroup = new GroupBox
-            {
-                Dock = DockStyle.Top,
-                AutoSize = true,
-                Padding = new Padding(12, 8, 12, 10),
-                Margin = new Padding(0, 0, 0, 10)
-            };
+            _behaviorGroup = CreateAutoSizeGroupBox(new Padding(12, 8, 12, 10), new Padding(0, 0, 0, 10));
 
-            var behaviorStack = new FlowLayoutPanel
-            {
-                Dock = DockStyle.Top,
-                FlowDirection = FlowDirection.TopDown,
-                AutoSize = true,
-                WrapContents = false
-            };
+            TableLayoutPanel behaviorStack = CreateVerticalGroupStack(3);
 
             _autoOpenMarkdownCheck = new CheckBox
             {
@@ -144,28 +124,16 @@ namespace NppOmniMark.UI
                 Margin = new Padding(0, 2, 0, 2)
             };
 
-            behaviorStack.Controls.Add(_autoOpenMarkdownCheck);
-            behaviorStack.Controls.Add(_syncScrollCheck);
-            behaviorStack.Controls.Add(_showHudCheck);
+            behaviorStack.Controls.Add(_autoOpenMarkdownCheck, 0, 0);
+            behaviorStack.Controls.Add(_syncScrollCheck, 0, 1);
+            behaviorStack.Controls.Add(_showHudCheck, 0, 2);
             _behaviorGroup.Controls.Add(behaviorStack);
             rootLayout.Controls.Add(_behaviorGroup, 0, 1);
 
             // 3. Performance & Diagnostics Group
-            _performanceGroup = new GroupBox
-            {
-                Dock = DockStyle.Top,
-                AutoSize = true,
-                Padding = new Padding(12, 8, 12, 12),
-                Margin = new Padding(0, 0, 0, 12)
-            };
+            _performanceGroup = CreateAutoSizeGroupBox(new Padding(12, 8, 12, 12), new Padding(0, 0, 0, 12));
 
-            var performanceStack = new FlowLayoutPanel
-            {
-                Dock = DockStyle.Top,
-                FlowDirection = FlowDirection.TopDown,
-                AutoSize = true,
-                WrapContents = false
-            };
+            TableLayoutPanel performanceStack = CreateVerticalGroupStack(3);
 
             _hardwareAccelerationCheck = new CheckBox
             {
@@ -177,21 +145,23 @@ namespace NppOmniMark.UI
             {
                 AutoSize = true,
                 ForeColor = SystemColors.GrayText,
-                Font = TrackFont(new Font("Segoe UI", 8.25F, FontStyle.Regular, GraphicsUnit.Point)),
+                Font = TrackFont(UiDpiHelper.CreateUiFont(8.25F)),
                 Margin = new Padding(18, 0, 0, 10)
             };
+            RegisterWrappingControl(_hardwareAccelerationHintLabel, BaseHintWrapWidth);
 
             _openDevToolsBtn = new Button
             {
                 AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 Padding = new Padding(8, 2, 8, 2),
                 Margin = new Padding(0, 2, 0, 0)
             };
             _openDevToolsBtn.Click += HandleOpenDevToolsClicked;
 
-            performanceStack.Controls.Add(_hardwareAccelerationCheck);
-            performanceStack.Controls.Add(_hardwareAccelerationHintLabel);
-            performanceStack.Controls.Add(_openDevToolsBtn);
+            performanceStack.Controls.Add(_hardwareAccelerationCheck, 0, 0);
+            performanceStack.Controls.Add(_hardwareAccelerationHintLabel, 0, 1);
+            performanceStack.Controls.Add(_openDevToolsBtn, 0, 2);
             _performanceGroup.Controls.Add(performanceStack);
             rootLayout.Controls.Add(_performanceGroup, 0, 2);
 
@@ -200,6 +170,7 @@ namespace NppOmniMark.UI
             {
                 Dock = DockStyle.Bottom,
                 AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 ColumnCount = 3,
                 RowCount = 1,
                 Margin = new Padding(0, 4, 0, 0)
@@ -207,11 +178,13 @@ namespace NppOmniMark.UI
             buttonBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             buttonBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             buttonBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            buttonBar.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
             _saveBtn = new Button
             {
                 DialogResult = DialogResult.OK,
                 AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 MinimumSize = new Size(92, 0),
                 Padding = new Padding(10, 2, 10, 2),
                 Anchor = AnchorStyles.Right | AnchorStyles.Bottom,
@@ -223,6 +196,7 @@ namespace NppOmniMark.UI
             {
                 DialogResult = DialogResult.Cancel,
                 AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 MinimumSize = new Size(92, 0),
                 Padding = new Padding(10, 2, 10, 2),
                 Anchor = AnchorStyles.Right | AnchorStyles.Bottom,
@@ -239,6 +213,37 @@ namespace NppOmniMark.UI
             CancelButton = _cancelBtn;
 
             LoadFromSettings();
+            FinalizeDpiLayout(rootLayout, BaseLogicalWidth, BaseLogicalHeight);
+        }
+
+        private static GroupBox CreateAutoSizeGroupBox(Padding padding, Padding margin)
+        {
+            return new GroupBox
+            {
+                Dock = DockStyle.Fill,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Padding = padding,
+                Margin = margin
+            };
+        }
+
+        private static TableLayoutPanel CreateVerticalGroupStack(int rowCount)
+        {
+            var stack = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 1,
+                RowCount = rowCount
+            };
+            stack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            for (int i = 0; i < rowCount; i++)
+            {
+                stack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            }
+            return stack;
         }
 
         private void LoadFromSettings()
@@ -315,6 +320,8 @@ namespace NppOmniMark.UI
 
             _saveBtn.Text = strings.SettingsSaveButton;
             _cancelBtn.Text = strings.SettingsCancelButton;
+
+            FitDialogToContent();
         }
 
         private void HandleLanguageComboSelectionChanged(object sender, EventArgs e)
@@ -342,26 +349,6 @@ namespace NppOmniMark.UI
             _settings.HardwareAccelerationEnabled = _hardwareAccelerationCheck.Checked;
 
             DialogResult = DialogResult.OK;
-        }
-
-        private Font TrackFont(Font font)
-        {
-            _ownedFonts.Add(font);
-            return font;
-        }
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing)
-            {
-                for (int i = 0; i < _ownedFonts.Count; i++)
-                {
-                    _ownedFonts[i].Dispose();
-                }
-                _ownedFonts.Clear();
-            }
-
-            base.Dispose(disposing);
         }
     }
 }

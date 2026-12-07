@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Reflection;
@@ -11,10 +10,12 @@ namespace NppOmniMark.UI
     /// <summary>
     /// Modal "About" dialog displaying version, architecture, repository link, and feature summary.
     /// </summary>
-    public sealed class AboutDialog : Form
+    public sealed class AboutDialog : DpiAwareModalDialog
     {
         private const string RepositoryUrl = "https://github.com/Sacha1083/NppOmniMark";
-        private readonly List<Font> _ownedFonts = new List<Font>();
+        private const int BaseLogicalWidth = 476;
+        private const int BaseLogicalHeight = 285;
+        private const int BaseTextWrapWidth = 440;
 
         /// <summary>
         /// Initializes a new instance of <see cref="AboutDialog"/>.
@@ -24,15 +25,8 @@ namespace NppOmniMark.UI
         {
             LocalizedStrings strings = Localization.Get(settings != null ? settings.Language : AppLanguage.Auto);
 
+            SuspendLayout();
             Text = strings.AboutDialogTitle;
-            FormBorderStyle = FormBorderStyle.FixedDialog;
-            MaximizeBox = false;
-            MinimizeBox = false;
-            ShowInTaskbar = false;
-            StartPosition = FormStartPosition.CenterParent;
-            AutoScaleMode = AutoScaleMode.Font;
-            Font = TrackFont(new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point));
-            ClientSize = new Size(460, 285);
 
             var rootLayout = new TableLayoutPanel
             {
@@ -42,19 +36,20 @@ namespace NppOmniMark.UI
                 RowCount = 5,
                 AutoSize = false
             };
+            rootLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             rootLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             rootLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             rootLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
             rootLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             rootLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
-            string version = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.0.0";
+            string version = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.0.1";
             string arch = IntPtr.Size == 8 ? "x64" : "x86";
 
             var titleLabel = new Label
             {
                 Text = "NppOmniMark v" + version + " (" + arch + ")",
-                Font = TrackFont(new Font("Segoe UI", 13F, FontStyle.Bold, GraphicsUnit.Point)),
+                Font = TrackFont(UiDpiHelper.CreateUiFont(13F, FontStyle.Bold)),
                 AutoSize = true,
                 Margin = new Padding(0, 0, 0, 4)
             };
@@ -62,33 +57,36 @@ namespace NppOmniMark.UI
             var subtitleLabel = new Label
             {
                 Text = strings.AboutSubtitle,
-                Font = TrackFont(new Font("Segoe UI", 9.5F, FontStyle.Bold, GraphicsUnit.Point)),
+                Font = TrackFont(UiDpiHelper.CreateUiFont(9.5F, FontStyle.Bold)),
                 ForeColor = Color.FromArgb(9, 105, 218),
                 AutoSize = true,
                 Margin = new Padding(0, 0, 0, 10)
             };
+            RegisterWrappingControl(subtitleLabel, BaseTextWrapWidth);
 
             var descriptionLabel = new Label
             {
                 Text = strings.AboutDescription,
-                Dock = DockStyle.Fill,
-                AutoSize = false,
-                Margin = new Padding(0, 0, 0, 10)
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                Margin = new Padding(0, 0, 0, 12)
             };
+            RegisterWrappingControl(descriptionLabel, BaseTextWrapWidth);
 
             var githubPanel = new FlowLayoutPanel
             {
                 Dock = DockStyle.Fill,
                 AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 FlowDirection = FlowDirection.LeftToRight,
-                WrapContents = false,
+                WrapContents = true,
                 Margin = new Padding(0, 0, 0, 14)
             };
 
             var githubPrefix = new Label
             {
                 Text = "GitHub: ",
-                Font = TrackFont(new Font("Segoe UI", 9F, FontStyle.Bold, GraphicsUnit.Point)),
+                Font = TrackFont(UiDpiHelper.CreateUiFont(9F, FontStyle.Bold)),
                 AutoSize = true,
                 Margin = new Padding(0, 1, 0, 0)
             };
@@ -96,7 +94,7 @@ namespace NppOmniMark.UI
             var githubLink = new LinkLabel
             {
                 Text = RepositoryUrl,
-                Font = TrackFont(new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point)),
+                Font = TrackFont(UiDpiHelper.CreateUiFont(9F)),
                 AutoSize = true,
                 Margin = new Padding(0, 1, 0, 0),
                 LinkColor = Color.FromArgb(9, 105, 218)
@@ -124,6 +122,7 @@ namespace NppOmniMark.UI
                 Text = strings.AboutCloseButton,
                 DialogResult = DialogResult.OK,
                 AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 MinimumSize = new Size(96, 0),
                 Padding = new Padding(10, 2, 10, 2),
                 Anchor = AnchorStyles.Right | AnchorStyles.Bottom,
@@ -140,26 +139,8 @@ namespace NppOmniMark.UI
 
             AcceptButton = closeBtn;
             CancelButton = closeBtn;
-        }
 
-        private Font TrackFont(Font font)
-        {
-            _ownedFonts.Add(font);
-            return font;
-        }
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing)
-            {
-                for (int i = 0; i < _ownedFonts.Count; i++)
-                {
-                    _ownedFonts[i].Dispose();
-                }
-                _ownedFonts.Clear();
-            }
-
-            base.Dispose(disposing);
+            FinalizeDpiLayout(rootLayout, BaseLogicalWidth, BaseLogicalHeight);
         }
     }
 }

@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
 using NppOmniMark.Core.Configuration;
@@ -9,10 +8,18 @@ namespace NppOmniMark.UI
     /// <summary>
     /// Modal dialog allowing the user to configure PDF page format, margins, and appearance options.
     /// </summary>
-    public sealed class PdfExportOptionsDialog : Form
+    public sealed class PdfExportOptionsDialog : DpiAwareModalDialog
     {
+        private const int BaseLogicalWidth = 490;
+        private const int BaseLogicalHeight = 435;
+        private const int BaseLabelColumnWidth = 130;
+
         private readonly PluginSettings _settings;
-        private readonly List<Font> _ownedFonts = new List<Font>();
+        private readonly TableLayoutPanel _pageGrid;
+        private readonly TableLayoutPanel _marginsOuterLayout;
+        private readonly Label _paperSizeLabel;
+        private readonly Label _orientationLabel;
+        private readonly Label _marginPresetLabel;
         private readonly ComboBox _pageSizeCombo;
         private readonly ComboBox _orientationCombo;
         private readonly ComboBox _marginPresetCombo;
@@ -39,15 +46,8 @@ namespace NppOmniMark.UI
             _settings = settings ?? throw new ArgumentNullException(nameof(settings));
             LocalizedStrings strings = Localization.Get(_settings.Language);
 
+            SuspendLayout();
             Text = strings.PdfDialogTitle;
-            FormBorderStyle = FormBorderStyle.FixedDialog;
-            MaximizeBox = false;
-            MinimizeBox = false;
-            ShowInTaskbar = false;
-            StartPosition = FormStartPosition.CenterParent;
-            AutoScaleMode = AutoScaleMode.Font;
-            Font = TrackFont(new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point));
-            ClientSize = new Size(440, 440);
 
             var rootLayout = new TableLayoutPanel
             {
@@ -57,6 +57,7 @@ namespace NppOmniMark.UI
                 RowCount = 4,
                 AutoSize = false
             };
+            rootLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             rootLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             rootLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             rootLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -66,23 +67,28 @@ namespace NppOmniMark.UI
             var pageGroup = new GroupBox
             {
                 Text = strings.PdfPageFormatGroup,
-                Dock = DockStyle.Top,
+                Dock = DockStyle.Fill,
                 AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 Padding = new Padding(10, 8, 10, 10),
                 Margin = new Padding(0, 0, 0, 10)
             };
 
-            var pageGrid = new TableLayoutPanel
+            _pageGrid = new TableLayoutPanel
             {
-                Dock = DockStyle.Top,
+                Dock = DockStyle.Fill,
                 AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 ColumnCount = 2,
                 RowCount = 2
             };
-            pageGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130F));
-            pageGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            _pageGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, BaseLabelColumnWidth));
+            _pageGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            _pageGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            _pageGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
-            pageGrid.Controls.Add(CreateFieldLabel(strings.PdfPaperSizeLabel), 0, 0);
+            _paperSizeLabel = CreateFieldLabel(strings.PdfPaperSizeLabel);
+            _pageGrid.Controls.Add(_paperSizeLabel, 0, 0);
             _pageSizeCombo = new ComboBox
             {
                 DropDownStyle = ComboBoxStyle.DropDownList,
@@ -97,9 +103,10 @@ namespace NppOmniMark.UI
                 strings.PdfPaperSizeA3,
                 strings.PdfPaperSizeA5
             });
-            pageGrid.Controls.Add(_pageSizeCombo, 1, 0);
+            _pageGrid.Controls.Add(_pageSizeCombo, 1, 0);
 
-            pageGrid.Controls.Add(CreateFieldLabel(strings.PdfOrientationLabel), 0, 1);
+            _orientationLabel = CreateFieldLabel(strings.PdfOrientationLabel);
+            _pageGrid.Controls.Add(_orientationLabel, 0, 1);
             _orientationCombo = new ComboBox
             {
                 DropDownStyle = ComboBoxStyle.DropDownList,
@@ -111,31 +118,36 @@ namespace NppOmniMark.UI
                 strings.PdfOrientationPortrait,
                 strings.PdfOrientationLandscape
             });
-            pageGrid.Controls.Add(_orientationCombo, 1, 1);
-            pageGroup.Controls.Add(pageGrid);
+            _pageGrid.Controls.Add(_orientationCombo, 1, 1);
+            pageGroup.Controls.Add(_pageGrid);
             rootLayout.Controls.Add(pageGroup, 0, 0);
 
             // 2. Margins Group
             var marginsGroup = new GroupBox
             {
                 Text = strings.PdfMarginsGroup,
-                Dock = DockStyle.Top,
+                Dock = DockStyle.Fill,
                 AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 Padding = new Padding(10, 8, 10, 10),
                 Margin = new Padding(0, 0, 0, 10)
             };
 
-            var marginsOuterLayout = new TableLayoutPanel
+            _marginsOuterLayout = new TableLayoutPanel
             {
-                Dock = DockStyle.Top,
+                Dock = DockStyle.Fill,
                 AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 ColumnCount = 2,
                 RowCount = 2
             };
-            marginsOuterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130F));
-            marginsOuterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            _marginsOuterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, BaseLabelColumnWidth));
+            _marginsOuterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            _marginsOuterLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            _marginsOuterLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
-            marginsOuterLayout.Controls.Add(CreateFieldLabel(strings.PdfMarginPresetLabel), 0, 0);
+            _marginPresetLabel = CreateFieldLabel(strings.PdfMarginPresetLabel);
+            _marginsOuterLayout.Controls.Add(_marginPresetLabel, 0, 0);
             _marginPresetCombo = new ComboBox
             {
                 DropDownStyle = ComboBoxStyle.DropDownList,
@@ -151,25 +163,28 @@ namespace NppOmniMark.UI
                 strings.PdfMarginCustom
             });
             _marginPresetCombo.SelectedIndexChanged += HandleMarginPresetChanged;
-            marginsOuterLayout.Controls.Add(_marginPresetCombo, 1, 0);
+            _marginsOuterLayout.Controls.Add(_marginPresetCombo, 1, 0);
 
             var customMarginsGrid = new TableLayoutPanel
             {
-                Dock = DockStyle.Top,
+                Dock = DockStyle.Fill,
                 AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 ColumnCount = 4,
                 RowCount = 2,
                 Margin = new Padding(0, 2, 0, 0)
             };
-            customMarginsGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25F));
-            customMarginsGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25F));
-            customMarginsGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25F));
-            customMarginsGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25F));
+            customMarginsGrid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            customMarginsGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            customMarginsGrid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            customMarginsGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            customMarginsGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            customMarginsGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
-            _marginTopInput = CreateMarginNumericInput();
-            _marginBottomInput = CreateMarginNumericInput();
-            _marginLeftInput = CreateMarginNumericInput();
-            _marginRightInput = CreateMarginNumericInput();
+            _marginTopInput = CreateMarginNumericInput(rightMargin: 12);
+            _marginBottomInput = CreateMarginNumericInput(rightMargin: 0);
+            _marginLeftInput = CreateMarginNumericInput(rightMargin: 12);
+            _marginRightInput = CreateMarginNumericInput(rightMargin: 0);
 
             customMarginsGrid.Controls.Add(CreateFieldLabel(strings.PdfMarginTopLabel), 0, 0);
             customMarginsGrid.Controls.Add(_marginTopInput, 1, 0);
@@ -181,28 +196,33 @@ namespace NppOmniMark.UI
             customMarginsGrid.Controls.Add(CreateFieldLabel(strings.PdfMarginRightLabel), 2, 1);
             customMarginsGrid.Controls.Add(_marginRightInput, 3, 1);
 
-            marginsOuterLayout.SetColumnSpan(customMarginsGrid, 2);
-            marginsOuterLayout.Controls.Add(customMarginsGrid, 0, 1);
-            marginsGroup.Controls.Add(marginsOuterLayout);
+            _marginsOuterLayout.SetColumnSpan(customMarginsGrid, 2);
+            _marginsOuterLayout.Controls.Add(customMarginsGrid, 0, 1);
+            marginsGroup.Controls.Add(_marginsOuterLayout);
             rootLayout.Controls.Add(marginsGroup, 0, 1);
 
             // 3. Appearance & Options Group
             var optionsGroup = new GroupBox
             {
                 Text = strings.PdfAppearanceGroup,
-                Dock = DockStyle.Top,
+                Dock = DockStyle.Fill,
                 AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 Padding = new Padding(12, 8, 10, 8),
                 Margin = new Padding(0, 0, 0, 12)
             };
 
-            var optionsStack = new FlowLayoutPanel
+            var optionsStack = new TableLayoutPanel
             {
-                Dock = DockStyle.Top,
-                FlowDirection = FlowDirection.TopDown,
+                Dock = DockStyle.Fill,
                 AutoSize = true,
-                WrapContents = false
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 1,
+                RowCount = 2
             };
+            optionsStack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            optionsStack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            optionsStack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
             _printBackgroundsCheck = new CheckBox
             {
@@ -218,8 +238,8 @@ namespace NppOmniMark.UI
                 Margin = new Padding(0, 2, 0, 2)
             };
 
-            optionsStack.Controls.Add(_printBackgroundsCheck);
-            optionsStack.Controls.Add(_printHeaderFooterCheck);
+            optionsStack.Controls.Add(_printBackgroundsCheck, 0, 0);
+            optionsStack.Controls.Add(_printHeaderFooterCheck, 0, 1);
             optionsGroup.Controls.Add(optionsStack);
             rootLayout.Controls.Add(optionsGroup, 0, 2);
 
@@ -228,21 +248,25 @@ namespace NppOmniMark.UI
             {
                 Dock = DockStyle.Bottom,
                 AutoSize = true,
-                ColumnCount = 3,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 4,
                 RowCount = 1,
                 Margin = new Padding(0, 4, 0, 0)
             };
+            buttonBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             buttonBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             buttonBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             buttonBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            buttonBar.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
             var previewBtn = new Button
             {
                 Text = strings.PdfBrowserPrintPreviewButton,
                 AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 Padding = new Padding(6, 2, 6, 2),
                 Anchor = AnchorStyles.Left | AnchorStyles.Bottom,
-                Margin = new Padding(0, 0, 8, 0)
+                Margin = new Padding(0, 0, 12, 0)
             };
             previewBtn.Click += HandleOpenBrowserPreviewClicked;
 
@@ -251,6 +275,8 @@ namespace NppOmniMark.UI
                 Text = strings.PdfSaveButton,
                 DialogResult = DialogResult.OK,
                 AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                MinimumSize = new Size(88, 0),
                 Padding = new Padding(10, 2, 10, 2),
                 Anchor = AnchorStyles.Right | AnchorStyles.Bottom,
                 Margin = new Padding(0, 0, 8, 0)
@@ -262,14 +288,16 @@ namespace NppOmniMark.UI
                 Text = strings.PdfCancelButton,
                 DialogResult = DialogResult.Cancel,
                 AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                MinimumSize = new Size(88, 0),
                 Padding = new Padding(8, 2, 8, 2),
                 Anchor = AnchorStyles.Right | AnchorStyles.Bottom,
                 Margin = new Padding(0)
             };
 
             buttonBar.Controls.Add(previewBtn, 0, 0);
-            buttonBar.Controls.Add(exportBtn, 1, 0);
-            buttonBar.Controls.Add(cancelBtn, 2, 0);
+            buttonBar.Controls.Add(exportBtn, 2, 0);
+            buttonBar.Controls.Add(cancelBtn, 3, 0);
             rootLayout.Controls.Add(buttonBar, 0, 3);
 
             Controls.Add(rootLayout);
@@ -278,6 +306,23 @@ namespace NppOmniMark.UI
             CancelButton = cancelBtn;
 
             LoadFromSettings();
+            FinalizeDpiLayout(rootLayout, BaseLogicalWidth, BaseLogicalHeight);
+        }
+
+        protected override void OnBeforeMeasureContent(float dpiScale)
+        {
+            int minScaledWidth = UiDpiHelper.ScaleValue(BaseLabelColumnWidth, dpiScale);
+            int labelGap = UiDpiHelper.ScaleValue(12, dpiScale);
+
+            int maxLabelWidth = Math.Max(
+                _paperSizeLabel.GetPreferredSize(Size.Empty).Width,
+                Math.Max(
+                    _orientationLabel.GetPreferredSize(Size.Empty).Width,
+                    _marginPresetLabel.GetPreferredSize(Size.Empty).Width));
+
+            float alignedWidth = Math.Max(minScaledWidth, maxLabelWidth + labelGap);
+            _pageGrid.ColumnStyles[0].Width = alignedWidth;
+            _marginsOuterLayout.ColumnStyles[0].Width = alignedWidth;
         }
 
         private static Label CreateFieldLabel(string text)
@@ -287,11 +332,11 @@ namespace NppOmniMark.UI
                 Text = text,
                 AutoSize = true,
                 Anchor = AnchorStyles.Left,
-                Margin = new Padding(0, 4, 6, 4)
+                Margin = new Padding(0, 4, 8, 4)
             };
         }
 
-        private static NumericUpDown CreateMarginNumericInput()
+        private static NumericUpDown CreateMarginNumericInput(int rightMargin)
         {
             return new NumericUpDown
             {
@@ -300,7 +345,7 @@ namespace NppOmniMark.UI
                 DecimalPlaces = 1,
                 Increment = 1.0M,
                 Dock = DockStyle.Fill,
-                Margin = new Padding(0, 3, 6, 3)
+                Margin = new Padding(0, 3, rightMargin, 3)
             };
         }
 
@@ -410,26 +455,6 @@ namespace NppOmniMark.UI
             ApplySelectionsToSettings();
             DialogResult = DialogResult.OK;
             Close();
-        }
-
-        private Font TrackFont(Font font)
-        {
-            _ownedFonts.Add(font);
-            return font;
-        }
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing)
-            {
-                for (int i = 0; i < _ownedFonts.Count; i++)
-                {
-                    _ownedFonts[i].Dispose();
-                }
-                _ownedFonts.Clear();
-            }
-
-            base.Dispose(disposing);
         }
     }
 }
