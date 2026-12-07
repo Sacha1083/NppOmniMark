@@ -111,6 +111,9 @@ namespace NppOmniMark.UI
         private readonly List<KeyValuePair<Control, int>> _wrappingControls = new List<KeyValuePair<Control, int>>();
 
         private TableLayoutPanel _rootLayout;
+        private Panel _scrollBody;
+        private TableLayoutPanel _bodyContent;
+        private Control _footerBar;
         private int _baseLogicalWidth;
         private int _baseLogicalHeight;
         private int _currentDpi = (int)UiDpiHelper.BaseDpi;
@@ -121,6 +124,11 @@ namespace NppOmniMark.UI
         /// Gets the DPI currently applied to this dialog's layout metrics.
         /// </summary>
         internal int CurrentAppliedDpi => _currentDpi;
+
+        /// <summary>
+        /// Optional monitor working area override used by unit tests to verify small-screen clamping.
+        /// </summary>
+        internal Rectangle? WorkAreaOverrideForTesting { get; set; }
 
         protected DpiAwareModalDialog()
         {
@@ -156,9 +164,18 @@ namespace NppOmniMark.UI
         /// Completes DPI auto-scaling from 96-DPI logical coordinates and adjusts <see cref="Form.ClientSize"/>
         /// so all controls fit cleanly without clipping.
         /// </summary>
-        protected void FinalizeDpiLayout(TableLayoutPanel rootLayout, int baseLogicalWidth, int baseLogicalHeight)
+        protected void FinalizeDpiLayout(
+            TableLayoutPanel rootLayout,
+            int baseLogicalWidth,
+            int baseLogicalHeight,
+            Panel scrollBody = null,
+            TableLayoutPanel bodyContent = null,
+            Control footerBar = null)
         {
             _rootLayout = rootLayout ?? throw new ArgumentNullException(nameof(rootLayout));
+            _scrollBody = scrollBody;
+            _bodyContent = bodyContent;
+            _footerBar = footerBar;
             _baseLogicalWidth = baseLogicalWidth;
             _baseLogicalHeight = baseLogicalHeight;
 
@@ -182,7 +199,7 @@ namespace NppOmniMark.UI
         /// <summary>
         /// Hook for subclasses to adjust DPI-scaled column widths or controls immediately prior to layout measurement.
         /// </summary>
-        protected virtual void OnBeforeMeasureContent(float dpiScale)
+        protected virtual void OnBeforeMeasureContent(float dpiScale, int maxAllowedInnerWidth)
         {
         }
 
@@ -207,10 +224,6 @@ namespace NppOmniMark.UI
                 int minWidth = UiDpiHelper.ScaleValue(_baseLogicalWidth, dpiScale);
                 int minHeight = UiDpiHelper.ScaleValue(_baseLogicalHeight, dpiScale);
 
-                ApplyWrappingWidths(dpiScale, extraWidth: 0);
-                OnBeforeMeasureContent(dpiScale);
-
-                Size naturalSize = _rootLayout.GetPreferredSize(Size.Empty);
                 Rectangle workArea = GetAvailableWorkArea();
                 Size chromeOverhead = Size - ClientSize;
                 int screenMargin = UiDpiHelper.ScaleValue(24, dpiScale);
@@ -218,44 +231,35 @@ namespace NppOmniMark.UI
                 int maxAllowedClientWidth = Math.Max(
                     UiDpiHelper.ScaleValue(240, dpiScale),
                     workArea.Width - chromeOverhead.Width - screenMargin);
-                int targetWidth = Math.Min(maxAllowedClientWidth, Math.Max(minWidth, naturalSize.Width));
-
-                int extraWidth = Math.Max(0, targetWidth - minWidth);
-                if (extraWidth > 0)
-                {
-                    ApplyWrappingWidths(dpiScale, extraWidth);
-                }
-
-                ClientSize = new Size(targetWidth, Math.Max(minHeight, naturalSize.Height));
-                _rootLayout.ResumeLayout(true);
-                rootResumed = true;
-                ResumeLayout(true);
-                formResumed = true;
-                PerformLayout();
-
-                Size constrainedSize = _rootLayout.GetPreferredSize(new Size(targetWidth, 0));
-                int finalWidth = Math.Min(maxAllowedClientWidth, Math.Max(targetWidth, constrainedSize.Width));
-                int targetHeight = Math.Max(minHeight, constrainedSize.Height);
-
                 int maxAllowedClientHeight = Math.Max(
                     UiDpiHelper.ScaleValue(200, dpiScale),
                     workArea.Height - chromeOverhead.Height - screenMargin);
+                int maxAllowedInnerWidth = Math.Max(1, maxAllowedClientWidth - _rootLayout.Padding.Horizontal);
 
-                if (targetHeight > maxAllowedClientHeight)
+                ApplyWrappingWidths(dpiScale, extraWidth: 0);
+                OnBeforeMeasureContent(dpiScale, maxAllowedInnerWidth);
+
+                if (_scrollBody != null && _bodyContent != null && _footerBar != null)
                 {
-                    targetHeight = maxAllowedClientHeight;
-                    _rootLayout.AutoScroll = true;
-                    finalWidth = Math.Min(maxAllowedClientWidth, finalWidth + SystemInformation.VerticalScrollBarWidth);
+                    FitScrollableBodyLayout(
+                        dpiScale,
+                        minWidth,
+                        minHeight,
+                        maxAllowedClientWidth,
+                        maxAllowedClientHeight,
+                        ref rootResumed,
+                        ref formResumed);
                 }
                 else
                 {
-                    _rootLayout.AutoScroll = false;
-                }
-
-                if (ClientSize.Width != finalWidth || ClientSize.Height != targetHeight)
-                {
-                    ClientSize = new Size(finalWidth, targetHeight);
-                    PerformLayout();
+                    FitSingleRootLayout(
+                        dpiScale,
+                        minWidth,
+                        minHeight,
+                        maxAllowedClientWidth,
+                        maxAllowedClientHeight,
+                        ref rootResumed,
+                        ref formResumed);
                 }
 
                 if (Visible)
@@ -272,6 +276,137 @@ namespace NppOmniMark.UI
 
                 _isRescaling = false;
             }
+        }
+
+        private void FitSingleRootLayout(
+            float dpiScale,
+            int minWidth,
+            int minHeight,
+            int maxAllowedClientWidth,
+            int maxAllowedClientHeight,
+            ref bool rootResumed,
+            ref bool formResumed)
+        {
+            Size naturalSize = _rootLayout.GetPreferredSize(Size.Empty);
+            int targetWidth = Math.Min(maxAllowedClientWidth, Math.Max(minWidth, naturalSize.Width));
+
+            int extraWidth = targetWidth - minWidth;
+            if (extraWidth != 0)
+            {
+                ApplyWrappingWidths(dpiScale, extraWidth);
+            }
+
+            ClientSize = new Size(targetWidth, Math.Max(minHeight, naturalSize.Height));
+            _rootLayout.ResumeLayout(true);
+            rootResumed = true;
+            ResumeLayout(true);
+            formResumed = true;
+            PerformLayout();
+
+            Size constrainedSize = _rootLayout.GetPreferredSize(new Size(targetWidth, 0));
+            int finalWidth = Math.Min(maxAllowedClientWidth, Math.Max(targetWidth, constrainedSize.Width));
+            int targetHeight = Math.Max(minHeight, constrainedSize.Height);
+
+            if (targetHeight > maxAllowedClientHeight)
+            {
+                targetHeight = maxAllowedClientHeight;
+                _rootLayout.AutoScroll = true;
+                finalWidth = Math.Min(maxAllowedClientWidth, finalWidth + SystemInformation.VerticalScrollBarWidth);
+            }
+            else
+            {
+                _rootLayout.AutoScroll = false;
+            }
+
+            if (ClientSize.Width != finalWidth || ClientSize.Height != targetHeight)
+            {
+                ClientSize = new Size(finalWidth, targetHeight);
+                PerformLayout();
+            }
+        }
+
+        private void FitScrollableBodyLayout(
+            float dpiScale,
+            int minWidth,
+            int minHeight,
+            int maxAllowedClientWidth,
+            int maxAllowedClientHeight,
+            ref bool rootResumed,
+            ref bool formResumed)
+        {
+            _bodyContent.Dock = DockStyle.Top;
+            Size bodyPref = _bodyContent.GetPreferredSize(Size.Empty);
+            Size footerPref = _footerBar.GetPreferredSize(Size.Empty);
+
+            int naturalWidth = _rootLayout.Padding.Horizontal + Math.Max(bodyPref.Width, footerPref.Width);
+            int targetWidth = Math.Min(maxAllowedClientWidth, Math.Max(minWidth, naturalWidth));
+
+            int extraWidth = targetWidth - minWidth;
+            if (extraWidth != 0)
+            {
+                ApplyWrappingWidths(dpiScale, extraWidth);
+            }
+
+            int initialInnerWidth = Math.Max(1, targetWidth - _rootLayout.Padding.Horizontal);
+            Size bodyInitial = _bodyContent.GetPreferredSize(new Size(initialInnerWidth, 0));
+            Size footerInitial = _footerBar.GetPreferredSize(new Size(initialInnerWidth, 0));
+            int initialHeight = _rootLayout.Padding.Vertical + bodyInitial.Height + _footerBar.Margin.Vertical + footerInitial.Height;
+
+            ClientSize = new Size(targetWidth, Math.Max(minHeight, initialHeight));
+            _rootLayout.ResumeLayout(true);
+            rootResumed = true;
+            ResumeLayout(true);
+            formResumed = true;
+            PerformLayout();
+
+            Size bodyConstrained = _bodyContent.GetPreferredSize(new Size(initialInnerWidth, 0));
+            Size footerConstrained = _footerBar.GetPreferredSize(new Size(initialInnerWidth, 0));
+
+            int finalWidth = Math.Min(
+                maxAllowedClientWidth,
+                Math.Max(targetWidth, _rootLayout.Padding.Horizontal + Math.Max(bodyConstrained.Width, footerConstrained.Width)));
+            int finalInnerWidth = Math.Max(1, finalWidth - _rootLayout.Padding.Horizontal);
+
+            if (finalInnerWidth != initialInnerWidth)
+            {
+                bodyConstrained = _bodyContent.GetPreferredSize(new Size(finalInnerWidth, 0));
+                footerConstrained = _footerBar.GetPreferredSize(new Size(finalInnerWidth, 0));
+            }
+
+            int totalDesiredHeight = _rootLayout.Padding.Vertical + bodyConstrained.Height + _footerBar.Margin.Vertical + footerConstrained.Height;
+            int finalHeight = Math.Max(minHeight, totalDesiredHeight);
+
+            bool needsVerticalScroll = finalHeight > maxAllowedClientHeight;
+            if (needsVerticalScroll)
+            {
+                finalHeight = maxAllowedClientHeight;
+                if (bodyConstrained.Width <= finalInnerWidth)
+                {
+                    finalWidth = Math.Min(maxAllowedClientWidth, finalWidth + SystemInformation.VerticalScrollBarWidth);
+                    finalInnerWidth = Math.Max(1, finalWidth - _rootLayout.Padding.Horizontal);
+                }
+            }
+
+            int availableBodyWidth = Math.Max(1, finalInnerWidth - (needsVerticalScroll ? SystemInformation.VerticalScrollBarWidth : 0));
+            bool needsHorizontalScroll = bodyConstrained.Width > availableBodyWidth;
+
+            _scrollBody.AutoScroll = needsVerticalScroll || needsHorizontalScroll;
+            if (needsHorizontalScroll)
+            {
+                _bodyContent.Dock = DockStyle.None;
+                _bodyContent.Location = Point.Empty;
+            }
+            else
+            {
+                _bodyContent.Dock = DockStyle.Top;
+            }
+
+            if (ClientSize.Width != finalWidth || ClientSize.Height != finalHeight)
+            {
+                ClientSize = new Size(finalWidth, finalHeight);
+            }
+
+            PerformLayout();
         }
 
         /// <summary>
@@ -369,6 +504,9 @@ namespace NppOmniMark.UI
 
         private Rectangle GetAvailableWorkArea()
         {
+            if (WorkAreaOverrideForTesting.HasValue)
+                return WorkAreaOverrideForTesting.Value;
+
             if (Owner != null && !Owner.IsDisposed)
                 return Screen.FromControl(Owner).WorkingArea;
 

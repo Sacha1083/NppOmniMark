@@ -58,14 +58,33 @@ namespace NppOmniMark.UI
                 Dock = DockStyle.Fill,
                 Padding = new Padding(14),
                 ColumnCount = 1,
-                RowCount = 4,
+                RowCount = 2,
                 AutoSize = false
             };
             rootLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            rootLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            rootLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            rootLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             rootLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            rootLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+            var bodyPanel = new Panel
+            {
+                Dock = DockStyle.Fill,
+                Margin = new Padding(0),
+                Padding = new Padding(0)
+            };
+
+            var bodyContent = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 1,
+                RowCount = 3,
+                Margin = new Padding(0)
+            };
+            bodyContent.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            bodyContent.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            bodyContent.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            bodyContent.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
             // 1. Interface Language Group
             _languageGroup = CreateAutoSizeGroupBox(new Padding(12, 8, 12, 10), new Padding(0, 0, 0, 10));
@@ -99,7 +118,7 @@ namespace NppOmniMark.UI
             languageGrid.Controls.Add(_languageLabel, 0, 0);
             languageGrid.Controls.Add(_languageCombo, 1, 0);
             _languageGroup.Controls.Add(languageGrid);
-            rootLayout.Controls.Add(_languageGroup, 0, 0);
+            bodyContent.Controls.Add(_languageGroup, 0, 0);
 
             // 2. Behavior & Display Group
             _behaviorGroup = CreateAutoSizeGroupBox(new Padding(12, 8, 12, 10), new Padding(0, 0, 0, 10));
@@ -128,7 +147,7 @@ namespace NppOmniMark.UI
             behaviorStack.Controls.Add(_syncScrollCheck, 0, 1);
             behaviorStack.Controls.Add(_showHudCheck, 0, 2);
             _behaviorGroup.Controls.Add(behaviorStack);
-            rootLayout.Controls.Add(_behaviorGroup, 0, 1);
+            bodyContent.Controls.Add(_behaviorGroup, 0, 1);
 
             // 3. Performance & Diagnostics Group
             _performanceGroup = CreateAutoSizeGroupBox(new Padding(12, 8, 12, 12), new Padding(0, 0, 0, 12));
@@ -163,12 +182,14 @@ namespace NppOmniMark.UI
             performanceStack.Controls.Add(_hardwareAccelerationHintLabel, 0, 1);
             performanceStack.Controls.Add(_openDevToolsBtn, 0, 2);
             _performanceGroup.Controls.Add(performanceStack);
-            rootLayout.Controls.Add(_performanceGroup, 0, 2);
+            bodyContent.Controls.Add(_performanceGroup, 0, 2);
+            bodyPanel.Controls.Add(bodyContent);
+            rootLayout.Controls.Add(bodyPanel, 0, 0);
 
             // 4. Bottom Action Bar
             var buttonBar = new TableLayoutPanel
             {
-                Dock = DockStyle.Bottom,
+                Dock = DockStyle.Fill,
                 AutoSize = true,
                 AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 ColumnCount = 3,
@@ -205,7 +226,7 @@ namespace NppOmniMark.UI
 
             buttonBar.Controls.Add(_saveBtn, 1, 0);
             buttonBar.Controls.Add(_cancelBtn, 2, 0);
-            rootLayout.Controls.Add(buttonBar, 0, 3);
+            rootLayout.Controls.Add(buttonBar, 0, 1);
 
             Controls.Add(rootLayout);
 
@@ -213,7 +234,7 @@ namespace NppOmniMark.UI
             CancelButton = _cancelBtn;
 
             LoadFromSettings();
-            FinalizeDpiLayout(rootLayout, BaseLogicalWidth, BaseLogicalHeight);
+            FinalizeDpiLayout(rootLayout, BaseLogicalWidth, BaseLogicalHeight, bodyPanel, bodyContent, buttonBar);
         }
 
         private static GroupBox CreateAutoSizeGroupBox(Padding padding, Padding margin)

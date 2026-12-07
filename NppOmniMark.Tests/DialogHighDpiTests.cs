@@ -147,6 +147,47 @@ namespace NppOmniMark.Tests
         }
 
         [Fact]
+        public void Dialogs_OnSmall1024x728WorkAreaAt192Dpi_ClampToScreenAndKeepButtonsUnclipped()
+        {
+            var smallWorkArea = new Rectangle(0, 0, 1024, 728);
+
+            foreach (AppLanguage lang in ExplicitLanguages)
+            {
+                var settings = new PluginSettings { Language = lang };
+
+                using (var settingsDialog = new SettingsDialog(settings))
+                {
+                    settingsDialog.WorkAreaOverrideForTesting = smallWorkArea;
+                    PrepareDialogAtDpi(settingsDialog, targetDpi: 192);
+                    Assert.True(settingsDialog.Size.Width <= smallWorkArea.Width);
+                    Assert.True(settingsDialog.Size.Height <= smallWorkArea.Height);
+                    AssertScalesAtLeastProportionally(settingsDialog, 192, 490, 415, $"SettingsSmall/{lang}");
+                    AssertNoControlClippingOrOverflow(settingsDialog, $"SettingsSmall/{lang}@192");
+                }
+
+                using (var aboutDialog = new AboutDialog(settings))
+                {
+                    aboutDialog.WorkAreaOverrideForTesting = smallWorkArea;
+                    PrepareDialogAtDpi(aboutDialog, targetDpi: 192);
+                    Assert.True(aboutDialog.Size.Width <= smallWorkArea.Width);
+                    Assert.True(aboutDialog.Size.Height <= smallWorkArea.Height);
+                    AssertScalesAtLeastProportionally(aboutDialog, 192, 476, 285, $"AboutSmall/{lang}");
+                    AssertNoControlClippingOrOverflow(aboutDialog, $"AboutSmall/{lang}@192");
+                }
+
+                using (var pdfDialog = new PdfExportOptionsDialog(settings))
+                {
+                    pdfDialog.WorkAreaOverrideForTesting = smallWorkArea;
+                    PrepareDialogAtDpi(pdfDialog, targetDpi: 192);
+                    Assert.True(pdfDialog.Size.Width <= smallWorkArea.Width);
+                    Assert.True(pdfDialog.Size.Height <= smallWorkArea.Height);
+                    AssertScalesAtLeastProportionally(pdfDialog, 192, 490, 435, $"PdfSmall/{lang}");
+                    AssertNoControlClippingOrOverflow(pdfDialog, $"PdfSmall/{lang}@192");
+                }
+            }
+        }
+
+        [Fact]
         public void PreviewDockingForm_ConfiguresDpiAutoScaleAndWrapsSplashInNarrowPane()
         {
             var settings = new PluginSettings { Language = AppLanguage.German };
@@ -188,12 +229,16 @@ namespace NppOmniMark.Tests
             int baseLogicalHeight,
             string context)
         {
-            Rectangle workArea = Screen.FromControl(dialog).WorkingArea;
+            Rectangle workArea = dialog.WorkAreaOverrideForTesting ?? Screen.FromControl(dialog).WorkingArea;
             Size chrome = dialog.Size - dialog.ClientSize;
-            float scale = dpi / 96F;
+            float scale = UiDpiHelper.GetDpiScaleFactor(dpi);
+            int screenMargin = UiDpiHelper.ScaleValue(24, scale);
 
-            int expectedMinWidth = Math.Min(workArea.Width - chrome.Width - 40, (int)Math.Floor(baseLogicalWidth * scale));
-            int expectedMinHeight = Math.Min(workArea.Height - chrome.Height - 40, (int)Math.Floor(baseLogicalHeight * scale));
+            int maxAllowedWidth = Math.Max(UiDpiHelper.ScaleValue(240, scale), workArea.Width - chrome.Width - screenMargin);
+            int maxAllowedHeight = Math.Max(UiDpiHelper.ScaleValue(200, scale), workArea.Height - chrome.Height - screenMargin);
+
+            int expectedMinWidth = Math.Min(maxAllowedWidth, (int)Math.Floor(baseLogicalWidth * scale));
+            int expectedMinHeight = Math.Min(maxAllowedHeight, (int)Math.Floor(baseLogicalHeight * scale));
 
             Assert.True(
                 dialog.ClientSize.Width >= expectedMinWidth - 2,
@@ -211,18 +256,23 @@ namespace NppOmniMark.Tests
             while (queue.Count > 0)
             {
                 Control parent = queue.Dequeue();
+                bool isScrollViewport = parent is ScrollableControl scrollable && scrollable.AutoScroll;
+
                 foreach (Control child in parent.Controls)
                 {
                     if (!child.Visible)
                         continue;
 
-                    Assert.True(
-                        child.Right <= parent.ClientSize.Width + 1,
-                        $"{context}: {child.GetType().Name} ('{child.Text}') Right={child.Right} exceeds parent ClientSize.Width={parent.ClientSize.Width}");
+                    if (!isScrollViewport)
+                    {
+                        Assert.True(
+                            child.Right <= parent.ClientSize.Width + 1,
+                            $"{context}: {child.GetType().Name} ('{child.Text}') Right={child.Right} exceeds parent ClientSize.Width={parent.ClientSize.Width}");
 
-                    Assert.True(
-                        child.Bottom <= parent.ClientSize.Height + 1,
-                        $"{context}: {child.GetType().Name} ('{child.Text}') Bottom={child.Bottom} exceeds parent ClientSize.Height={parent.ClientSize.Height}");
+                        Assert.True(
+                            child.Bottom <= parent.ClientSize.Height + 1,
+                            $"{context}: {child.GetType().Name} ('{child.Text}') Bottom={child.Bottom} exceeds parent ClientSize.Height={parent.ClientSize.Height}");
+                    }
 
                     if (child is CheckBox || child is Button)
                     {

@@ -17,6 +17,10 @@ namespace NppOmniMark.UI
         private readonly PluginSettings _settings;
         private readonly TableLayoutPanel _pageGrid;
         private readonly TableLayoutPanel _marginsOuterLayout;
+        private readonly TableLayoutPanel _buttonBar;
+        private readonly Button _previewBtn;
+        private readonly Button _exportBtn;
+        private readonly Button _cancelBtn;
         private readonly Label _paperSizeLabel;
         private readonly Label _orientationLabel;
         private readonly Label _marginPresetLabel;
@@ -54,14 +58,33 @@ namespace NppOmniMark.UI
                 Dock = DockStyle.Fill,
                 Padding = new Padding(14),
                 ColumnCount = 1,
-                RowCount = 4,
+                RowCount = 2,
                 AutoSize = false
             };
             rootLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            rootLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            rootLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            rootLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             rootLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            rootLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+            var bodyPanel = new Panel
+            {
+                Dock = DockStyle.Fill,
+                Margin = new Padding(0),
+                Padding = new Padding(0)
+            };
+
+            var bodyContent = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 1,
+                RowCount = 3,
+                Margin = new Padding(0)
+            };
+            bodyContent.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            bodyContent.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            bodyContent.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            bodyContent.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
             // 1. Page Format & Orientation Group
             var pageGroup = new GroupBox
@@ -120,7 +143,7 @@ namespace NppOmniMark.UI
             });
             _pageGrid.Controls.Add(_orientationCombo, 1, 1);
             pageGroup.Controls.Add(_pageGrid);
-            rootLayout.Controls.Add(pageGroup, 0, 0);
+            bodyContent.Controls.Add(pageGroup, 0, 0);
 
             // 2. Margins Group
             var marginsGroup = new GroupBox
@@ -199,7 +222,7 @@ namespace NppOmniMark.UI
             _marginsOuterLayout.SetColumnSpan(customMarginsGrid, 2);
             _marginsOuterLayout.Controls.Add(customMarginsGrid, 0, 1);
             marginsGroup.Controls.Add(_marginsOuterLayout);
-            rootLayout.Controls.Add(marginsGroup, 0, 1);
+            bodyContent.Controls.Add(marginsGroup, 0, 1);
 
             // 3. Appearance & Options Group
             var optionsGroup = new GroupBox
@@ -241,25 +264,28 @@ namespace NppOmniMark.UI
             optionsStack.Controls.Add(_printBackgroundsCheck, 0, 0);
             optionsStack.Controls.Add(_printHeaderFooterCheck, 0, 1);
             optionsGroup.Controls.Add(optionsStack);
-            rootLayout.Controls.Add(optionsGroup, 0, 2);
+            bodyContent.Controls.Add(optionsGroup, 0, 2);
+            bodyPanel.Controls.Add(bodyContent);
+            rootLayout.Controls.Add(bodyPanel, 0, 0);
 
             // 4. Bottom Action Buttons
-            var buttonBar = new TableLayoutPanel
+            _buttonBar = new TableLayoutPanel
             {
-                Dock = DockStyle.Bottom,
+                Dock = DockStyle.Fill,
                 AutoSize = true,
                 AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 ColumnCount = 4,
-                RowCount = 1,
+                RowCount = 2,
                 Margin = new Padding(0, 4, 0, 0)
             };
-            buttonBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            buttonBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            buttonBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            buttonBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            buttonBar.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            _buttonBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            _buttonBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            _buttonBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            _buttonBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            _buttonBar.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            _buttonBar.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
-            var previewBtn = new Button
+            _previewBtn = new Button
             {
                 Text = strings.PdfBrowserPrintPreviewButton,
                 AutoSize = true,
@@ -268,9 +294,9 @@ namespace NppOmniMark.UI
                 Anchor = AnchorStyles.Left | AnchorStyles.Bottom,
                 Margin = new Padding(0, 0, 12, 0)
             };
-            previewBtn.Click += HandleOpenBrowserPreviewClicked;
+            _previewBtn.Click += HandleOpenBrowserPreviewClicked;
 
-            var exportBtn = new Button
+            _exportBtn = new Button
             {
                 Text = strings.PdfSaveButton,
                 DialogResult = DialogResult.OK,
@@ -281,9 +307,9 @@ namespace NppOmniMark.UI
                 Anchor = AnchorStyles.Right | AnchorStyles.Bottom,
                 Margin = new Padding(0, 0, 8, 0)
             };
-            exportBtn.Click += HandleConfirmExportClicked;
+            _exportBtn.Click += HandleConfirmExportClicked;
 
-            var cancelBtn = new Button
+            _cancelBtn = new Button
             {
                 Text = strings.PdfCancelButton,
                 DialogResult = DialogResult.Cancel,
@@ -295,21 +321,21 @@ namespace NppOmniMark.UI
                 Margin = new Padding(0)
             };
 
-            buttonBar.Controls.Add(previewBtn, 0, 0);
-            buttonBar.Controls.Add(exportBtn, 2, 0);
-            buttonBar.Controls.Add(cancelBtn, 3, 0);
-            rootLayout.Controls.Add(buttonBar, 0, 3);
+            _buttonBar.Controls.Add(_previewBtn, 0, 0);
+            _buttonBar.Controls.Add(_exportBtn, 2, 0);
+            _buttonBar.Controls.Add(_cancelBtn, 3, 0);
+            rootLayout.Controls.Add(_buttonBar, 0, 1);
 
             Controls.Add(rootLayout);
 
-            AcceptButton = exportBtn;
-            CancelButton = cancelBtn;
+            AcceptButton = _exportBtn;
+            CancelButton = _cancelBtn;
 
             LoadFromSettings();
-            FinalizeDpiLayout(rootLayout, BaseLogicalWidth, BaseLogicalHeight);
+            FinalizeDpiLayout(rootLayout, BaseLogicalWidth, BaseLogicalHeight, bodyPanel, bodyContent, _buttonBar);
         }
 
-        protected override void OnBeforeMeasureContent(float dpiScale)
+        protected override void OnBeforeMeasureContent(float dpiScale, int maxAllowedInnerWidth)
         {
             int minScaledWidth = UiDpiHelper.ScaleValue(BaseLabelColumnWidth, dpiScale);
             int labelGap = UiDpiHelper.ScaleValue(12, dpiScale);
@@ -323,6 +349,31 @@ namespace NppOmniMark.UI
             float alignedWidth = Math.Max(minScaledWidth, maxLabelWidth + labelGap);
             _pageGrid.ColumnStyles[0].Width = alignedWidth;
             _marginsOuterLayout.ColumnStyles[0].Width = alignedWidth;
+
+            ArrangeButtonBar(dpiScale, maxAllowedInnerWidth);
+        }
+
+        private void ArrangeButtonBar(float dpiScale, int maxAllowedInnerWidth)
+        {
+            int rightGap = UiDpiHelper.ScaleValue(12, dpiScale);
+            int rowGap = UiDpiHelper.ScaleValue(6, dpiScale);
+
+            // Try single-row layout first.
+            _buttonBar.SetColumnSpan(_previewBtn, 1);
+            _buttonBar.SetCellPosition(_previewBtn, new TableLayoutPanelCellPosition(0, 0));
+            _buttonBar.SetCellPosition(_exportBtn, new TableLayoutPanelCellPosition(2, 0));
+            _buttonBar.SetCellPosition(_cancelBtn, new TableLayoutPanelCellPosition(3, 0));
+            _previewBtn.Margin = new Padding(0, 0, rightGap, 0);
+
+            if (_buttonBar.GetPreferredSize(Size.Empty).Width > maxAllowedInnerWidth)
+            {
+                // On narrow screens (e.g. 1024px at 200% DPI), wrap preview button cleanly onto its own row.
+                _buttonBar.SetColumnSpan(_previewBtn, 4);
+                _buttonBar.SetCellPosition(_previewBtn, new TableLayoutPanelCellPosition(0, 0));
+                _buttonBar.SetCellPosition(_exportBtn, new TableLayoutPanelCellPosition(2, 1));
+                _buttonBar.SetCellPosition(_cancelBtn, new TableLayoutPanelCellPosition(3, 1));
+                _previewBtn.Margin = new Padding(0, 0, 0, rowGap);
+            }
         }
 
         private static Label CreateFieldLabel(string text)
