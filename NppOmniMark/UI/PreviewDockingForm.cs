@@ -65,10 +65,12 @@ namespace NppOmniMark.UI
             _exportService = new DocumentExportService(_editorGateway, _settings, this);
             LocalizedStrings strings = Localization.Get(_settings.Language);
 
+            SuspendLayout();
             FormBorderStyle = FormBorderStyle.None;
             TopLevel = false;
             KeyPreview = true;
             ShowInTaskbar = false;
+            Font = TrackFont(UiDpiHelper.CreateUiFont(9F));
             Text = strings.DockingPanelTitle;
 
             Color initialBg = Color.FromArgb(30, 30, 30);
@@ -131,7 +133,7 @@ namespace NppOmniMark.UI
             _splashTitleLabel = new Label
             {
                 Text = strings.SplashLoadingTitle,
-                Font = TrackFont(new Font("Segoe UI", 11F, FontStyle.Bold, GraphicsUnit.Point)),
+                Font = TrackFont(UiDpiHelper.CreateUiFont(11F, FontStyle.Bold)),
                 ForeColor = initialFg,
                 AutoSize = true,
                 Anchor = AnchorStyles.None,
@@ -142,7 +144,7 @@ namespace NppOmniMark.UI
             _splashSubtitleLabel = new Label
             {
                 Text = strings.SplashLoadingSubtitle,
-                Font = TrackFont(new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point)),
+                Font = TrackFont(UiDpiHelper.CreateUiFont(9F)),
                 ForeColor = initialMuted,
                 AutoSize = true,
                 Anchor = AnchorStyles.None,
@@ -164,10 +166,38 @@ namespace NppOmniMark.UI
             stackPanel.Controls.Add(_splashProgressBar);
             centerGrid.Controls.Add(stackPanel, 1, 1);
             _splashPanel.Controls.Add(centerGrid);
+            _splashPanel.SizeChanged += HandleSplashPanelSizeChanged;
 
             Controls.Add(_webView);
             Controls.Add(_splashPanel);
             _splashPanel.BringToFront();
+
+            AutoScaleDimensions = new SizeF(UiDpiHelper.BaseDpi, UiDpiHelper.BaseDpi);
+            AutoScaleMode = AutoScaleMode.Dpi;
+            ResumeLayout(false);
+            PerformLayout();
+            UpdateSplashTextWrapping();
+        }
+
+        private void HandleSplashPanelSizeChanged(object sender, EventArgs e)
+        {
+            UpdateSplashTextWrapping();
+        }
+
+        private void UpdateSplashTextWrapping()
+        {
+            if (_isDisposed || _splashPanel == null || !_splashPanel.Visible)
+                return;
+
+            int dpi = IsHandleCreated ? UiDpiHelper.GetWindowDpi(Handle) : (int)Math.Round(AutoScaleDimensions.Width > 0 ? AutoScaleDimensions.Width : UiDpiHelper.BaseDpi);
+            float scale = UiDpiHelper.GetDpiScaleFactor(dpi);
+            int horizontalPad = UiDpiHelper.ScaleValue(40, scale);
+            int minWrapWidth = UiDpiHelper.ScaleValue(120, scale);
+            int maxWrapWidth = Math.Max(minWrapWidth, _splashPanel.ClientSize.Width - horizontalPad);
+
+            _splashTitleLabel.MaximumSize = new Size(maxWrapWidth, 0);
+            _splashSubtitleLabel.MaximumSize = new Size(maxWrapWidth, 0);
+            _splashProgressBar.Width = Math.Min(UiDpiHelper.ScaleValue(220, scale), maxWrapWidth);
         }
 
         private Font TrackFont(Font font)
@@ -374,6 +404,7 @@ namespace NppOmniMark.UI
                 _splashTitleLabel.Text = strings.SplashLoadingTitle;
             if (_splashSubtitleLabel != null)
                 _splashSubtitleLabel.Text = strings.SplashLoadingSubtitle;
+            UpdateSplashTextWrapping();
         }
 
         /// <inheritdoc />
@@ -679,7 +710,11 @@ namespace NppOmniMark.UI
                         _splashDismissTimer = null;
                     }
 
-                    _splashPanel?.Dispose();
+                    if (_splashPanel != null)
+                    {
+                        _splashPanel.SizeChanged -= HandleSplashPanelSizeChanged;
+                        _splashPanel.Dispose();
+                    }
 
                     if (_webView != null)
                     {

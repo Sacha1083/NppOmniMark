@@ -82,6 +82,8 @@
     <ItemGroup>
         <Reference Include="System"/>
         <Reference Include="System.Core"/>
+        <Reference Include="System.Drawing"/>
+        <Reference Include="System.Windows.Forms"/>
     </ItemGroup>
     <ItemGroup>
         <ProjectReference Include="..\NppOmniMark\NppOmniMark.csproj">
@@ -91,6 +93,7 @@
     </ItemGroup>
     <ItemGroup>
         <Compile Include="AdaptiveDebouncerTests.cs"/>
+        <Compile Include="DialogHighDpiTests.cs"/>
         <Compile Include="ExternalLinkValidatorTests.cs"/>
         <Compile Include="FastJsonSerializerTests.cs"/>
         <Compile Include="LocalizationTests.cs"/>

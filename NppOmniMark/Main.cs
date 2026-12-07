@@ -284,9 +284,10 @@ namespace NppOmniMark
                 if (_settings == null)
                     _settings = PluginSettings.Load(_editorGateway.GetPluginsConfigDirectory());
 
+                IWin32Window owner = GetMainWindowOwner();
                 using (var dialog = new SettingsDialog(_settings, OpenDevTools))
                 {
-                    if (dialog.ShowDialog() != DialogResult.OK)
+                    if (dialog.ShowDialog(owner) != DialogResult.OK)
                         return;
 
                     _settings.Save();
@@ -323,11 +324,11 @@ namespace NppOmniMark
                     if (dialog.HardwareAccelerationChanged)
                     {
                         LocalizedStrings strings = Localization.Get(_settings.Language);
-                        MessageBox.Show(
-                            strings.FormatHardwareAccelerationChangedMessage(_settings.HardwareAccelerationEnabled),
-                            PluginName,
-                            MessageBoxButtons.OK,
-                            MessageBoxIcon.Information);
+                        string message = strings.FormatHardwareAccelerationChangedMessage(_settings.HardwareAccelerationEnabled);
+                        if (owner != null)
+                            MessageBox.Show(owner, message, PluginName, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        else
+                            MessageBox.Show(message, PluginName, MessageBoxButtons.OK, MessageBoxIcon.Information);
                     }
                 }
             }
@@ -341,15 +342,21 @@ namespace NppOmniMark
         {
             try
             {
+                IWin32Window owner = GetMainWindowOwner();
                 using (var dialog = new AboutDialog(_settings))
                 {
-                    dialog.ShowDialog();
+                    dialog.ShowDialog(owner);
                 }
             }
             catch (Exception ex)
             {
                 PluginLog.Error("Main.OpenAboutDialog", ex);
             }
+        }
+
+        private static IWin32Window GetMainWindowOwner()
+        {
+            return UiDpiHelper.CreateOwnerOrNull(PluginBase.nppData._nppHandle);
         }
 
         private static void UpdatePluginMenuItemTexts()
@@ -640,24 +647,28 @@ namespace NppOmniMark
         private static void RegisterDockingWindow(PreviewDockingForm form)
         {
             ReleaseTabIcon();
-            using (var bmp = new Bitmap(16, 16))
+            Size smallIcon = SystemInformation.SmallIconSize;
+            int iconSize = Math.Max(16, Math.Min(smallIcon.Width, smallIcon.Height));
+            float scale = iconSize / 16F;
+
+            using (var bmp = new Bitmap(iconSize, iconSize))
             {
                 using (Graphics g = Graphics.FromImage(bmp))
                 {
                     g.Clear(Color.Transparent);
                     using (var brush = new SolidBrush(Color.FromArgb(9, 105, 218)))
                     {
-                        g.FillRectangle(brush, 1, 1, 14, 14);
+                        g.FillRectangle(brush, scale, scale, 14F * scale, 14F * scale);
                     }
-                    using (var pen = new Pen(Color.White, 1.5f))
+                    using (var pen = new Pen(Color.White, 1.5F * scale))
                     {
                         g.DrawLines(pen, new[]
                         {
-                            new Point(3, 12),
-                            new Point(3, 4),
-                            new Point(8, 9),
-                            new Point(13, 4),
-                            new Point(13, 12)
+                            new PointF(3F * scale, 12F * scale),
+                            new PointF(3F * scale, 4F * scale),
+                            new PointF(8F * scale, 9F * scale),
+                            new PointF(13F * scale, 4F * scale),
+                            new PointF(13F * scale, 12F * scale)
                         });
                     }
                 }
