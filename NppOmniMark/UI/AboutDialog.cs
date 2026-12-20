@@ -43,7 +43,7 @@ namespace NppOmniMark.UI
             rootLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             rootLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
-            string version = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.0.1";
+            string version = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.0.2";
             string arch = IntPtr.Size == 8 ? "x64" : "x86";
 
             var titleLabel = new Label
