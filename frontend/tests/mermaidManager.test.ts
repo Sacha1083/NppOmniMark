@@ -5,24 +5,27 @@ import {
   hydratePendingMermaidDiagrams,
   renderMermaidFence,
   resetMermaidState,
-  setMermaidLoaderForTests
+  setMermaidLoaderForTests,
+  type MermaidLoader,
+  type MermaidRuntime
 } from '../src/parser/mermaidManager';
 import { setUiLanguage } from '../src/i18n/strings';
 
 describe('MermaidManager (lazy loading, LRU cache, and localized errors)', () => {
-  let initializeMock: ReturnType<typeof vi.fn>;
-  let renderMock: ReturnType<typeof vi.fn>;
-  let loaderMock: ReturnType<typeof vi.fn>;
+  let initializeMock: ReturnType<typeof vi.fn<MermaidRuntime['initialize']>>;
+  let renderMock: ReturnType<typeof vi.fn<MermaidRuntime['render']>>;
+  let loaderMock: ReturnType<typeof vi.fn<MermaidLoader>>;
 
   beforeEach(() => {
     resetMermaidState(true);
     setUiLanguage('en');
 
-    initializeMock = vi.fn();
-    renderMock = vi.fn(async (_id: string, code: string) => ({
-      svg: `<svg data-code="${code.length}"><g/></svg>`
+    initializeMock = vi.fn<MermaidRuntime['initialize']>();
+    renderMock = vi.fn<MermaidRuntime['render']>(async (_id: string, code: string) => ({
+      svg: `<svg data-code="${code.length}"><g/></svg>`,
+      diagramType: 'flowchart'
     }));
-    loaderMock = vi.fn(async () => ({
+    loaderMock = vi.fn<MermaidLoader>(async () => ({
       initialize: initializeMock,
       render: renderMock
     }));
