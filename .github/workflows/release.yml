@@ -32,10 +32,10 @@ jobs:
               Write-Host "Stamped AssemblyInfo.cs with version $ver"
           }
 
-      - name: Setup Node.js 20
+      - name: Setup Node.js 22
         uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
           cache-dependency-path: frontend/package-lock.json
 
